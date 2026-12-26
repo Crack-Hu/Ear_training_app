@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+}
+
+// Keep the app ID and signer of the first installable preview for in-place updates.
+def localKey = file('.signing/tingjie-preview.jks')
+def localPassword = file('.signing/.env.preview-pass')
+def localSigning = localKey.isFile() && localPassword.isFile()
+def buildNumber = providers.gradleProperty('tingjieVersionCode').getOrElse('7').toInteger()
+def buildLabel = providers.gradleProperty('tingjieVersionName').getOrElse('0.4.1')
+
+android {
+    namespace 'me.tingjie.practice'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'me.tingjie.practice.preview'
+        minSdk 24
+        targetSdk 35
+        versionCode buildNumber
+        versionName buildLabel
+    }
+    if (localSigning) {
+        signingConfigs {
+            tingjie {
+                storeFile localKey
+                storeType 'PKCS12'
+                storePassword localPassword.getText('UTF-8').trim()
+                keyAlias 'tingjie-preview'
+                keyPassword storePassword
+            }
+        }
+    }
+    buildTypes {
+        // CI signs the unsigned release APK only after all build steps have exited.
+        release {
+            if (localSigning) signingConfig signingConfigs.tingjie
+        }
+        debug {
+            signingConfig = localSigning ? signingConfigs.tingjie : null
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
