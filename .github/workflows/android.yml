@@ -86,6 +86,13 @@ jobs:
           mapfile -t files < <(find download -type f)
           [[ ${#files[@]} == 1 ]]
           cp "${files[0]}" Tingjie.apk
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" \
+            --jq 'select(.object.type == "tag") | .object.sha')
+          notes=(--generate-notes)
+          if [[ -n "$tag" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" --jq '.message' > notes.md
+            notes=(--notes-file notes.md)
+          fi
           gh release create "$GITHUB_REF_NAME" Tingjie.apk \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "听阶 $GITHUB_REF_NAME" --notes-from-tag
+            --title "听阶 $GITHUB_REF_NAME" "${notes[@]}"
