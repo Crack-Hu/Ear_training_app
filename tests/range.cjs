@@ -3,7 +3,7 @@ require('./browser.cjs')(async({page,act,fn,text,wait,historyBack,resize,checkWi
  const edit=async()=>{await act('settings');await page.waitForSelector('.sheet')};
  const choose=async(key,v)=>{await page.locator('select[data-rng="'+key+'"]').selectOption(''+v)};
  const chip=async(key,v)=>{await page.locator('[data-key="'+key+'"][data-val="'+v+'"]').first().tap()};
- const save=async()=>{await fn(()=>audit.length=0);await act('apply');await page.waitForFunction(()=>draft===null&&session?.seen&&audit.length>0)};
+ const save=async()=>{await fn(()=>audit.length=0);await act('dismiss');await page.waitForFunction(()=>draft===null&&session?.seen&&audit.length>0)};
  const checkplay=async(lo,hi)=>{
   const notes=await fn(()=>audit.map(x=>x.n));assert(notes.length>0&&notes.every(x=>x>=lo&&x<=hi),JSON.stringify([lo,hi,notes]));return notes;
  };
@@ -39,7 +39,7 @@ require('./browser.cjs')(async({page,act,fn,text,wait,historyBack,resize,checkWi
  await resize(320,680);await checkWidth('6 cells feedback');await snap('harmony-narrow');
  await historyBack();await page.reload();await enter(7);
  assert.deepEqual(await fn(()=>[session.answered,session.q.answer.length,!!config.m[7].inversions,config.m[7].lo,config.m[7].hi]),[0,6,true,48,72]);
- await edit();await choose('lo',74);await act('apply');await wait(100);
+ await edit();await choose('lo',74);await wait(100);assert(await page.locator('.settings-error').innerText());
  assert(await fn(()=>draft!==null&&config.m[7].lo===48));
  await historyBack();await historyBack();await enter(4);await checkplay(60,84);
  await historyBack();

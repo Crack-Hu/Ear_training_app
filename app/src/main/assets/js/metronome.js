@@ -19,6 +19,14 @@ const metronomeNotation=(()=>{
   else if(note[2]===mark)note.pop();
   else note[2]=mark
  }
+ function eraseBefore(notes,cursor){
+  if(!cursor)return 0;
+  const note=notes[cursor-1];
+  if(note[2]===5||note[2]===3)note.pop();
+  else if(dottedBase.has(note[0]))note[0]=dottedBase.get(note[0]);
+  else notes.splice(--cursor,1);
+  return cursor
+ }
  const examples=[
   ['四拍',[[120,0],[120,1],[120,1],[120,1]]],
   ['律动',[[60,0],[60,2],[120,1],[30,0],[30,3],[60,2],[60,1],[60,2]]],
@@ -86,7 +94,7 @@ const metronomeNotation=(()=>{
   }
   return list
  }
- return {quarter,durationNames,dottedBase,tupletNames,duration,toggleMark,examples,copy,total,beats,restore,parseRhythm};
+ return {quarter,durationNames,dottedBase,tupletNames,duration,toggleMark,eraseBefore,examples,copy,total,beats,restore,parseRhythm};
 })();
 
 function mountMetronome(host,context,leave){
@@ -112,7 +120,7 @@ function mountMetronome(host,context,leave){
   dialog.close();return true
  }
  const tones=['底鼓','木鱼','沙锤','休止'];
- const {quarter,durationNames,dottedBase,tupletNames,duration,toggleMark,examples,copy,total,beats,restore,parseRhythm}=metronomeNotation;
+ const {quarter,durationNames,dottedBase,tupletNames,duration,toggleMark,eraseBefore,examples,copy,total,beats,restore,parseRhythm}=metronomeNotation;
  const key='tingjie.metronome.demo.v3',libraryKey='tingjie.metronome.presets.v3';
  function read(k){
   try{return JSON.parse(localStorage.getItem(k)??localStorage.getItem(k.replace('.v3','.v2'))??localStorage.getItem(k.replace('.v3','.v1')))}catch{return null}
@@ -243,7 +251,7 @@ function mountMetronome(host,context,leave){
  }
  function erase(){
   if(!cursor)return;
-  backup();notes.splice(--cursor,1);changed()
+  backup();cursor=eraseBefore(notes,cursor);changed()
  }
  $('left').onclick=()=>move(cursor-1);
  $('right').onclick=()=>move(cursor+1);
@@ -366,7 +374,7 @@ function mountMetronome(host,context,leave){
  let anchorTime=0,anchorTick=0,scheduledTo=0,highlight=-1;
  const queued=new Set(),playIcon=$('transport').getAttribute('d');
  function percussion(ac,kind){
-  const rate=ac.sampleRate,length=[.19,.092,.115][kind];
+  const rate=ac.sampleRate,length=[.19,.092,.115][kind],level=[1.25,1.45,1.8][kind];
   const buf=ac.createBuffer(1,Math.ceil(rate*length),rate),a=buf.getChannelData(0);
   let previous=0;
   for(let i=0;i<a.length;i++){
@@ -380,6 +388,7 @@ function mountMetronome(host,context,leave){
    }else{
     a[i]=env*.215*(noise-previous)*Math.exp(-31*t)*Math.min(1,t/.009)
    }
+   a[i]*=level;
    previous=noise
   }
   return buf
@@ -396,7 +405,7 @@ function mountMetronome(host,context,leave){
  function trigger(s,time){
   if(s===3)return;
   const src=audio.createBufferSource();
-  src.buffer=samples[s];src.connect(audio.destination);
+  src.buffer=samples[s];src.connect(playbackOutputs(audio).direct);
   const event={time,src};queued.add(event);
   src.onended=()=>{queued.delete(event);src.disconnect()};
   src.start(time);return src

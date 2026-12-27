@@ -4,12 +4,11 @@ const toolList=[
  {id:'piano',name:'随身钢琴',icon:'piano'},
  {id:'metronome',name:'节拍器',icon:'metronome'},
  {id:'vocal',name:'自动练声',icon:'i3'},
- {id:'tuner',name:'调音器',icon:'tune'},
- {id:'dictionary',name:'音阶与和弦字典',short:'乐理字典',icon:'book'}
+ {id:'tuner',name:'调音器',icon:'tune'}
 ];
 function toolStrip(){
- return '<nav class="tool-strip" aria-label="音乐工具">'+toolList.map(({id,name,short,icon},i)=>
-  btn('tool:'+id,`<span class="tones${i%4}">${ic(icon,22)}</span>${short||name}`,'',`aria-label="${name}" title="${name}"`)
+ return '<nav class="tool-strip" aria-label="音乐工具">'+toolList.map(({id,name,icon},i)=>
+  btn('tool:'+id,`<span class="tones${i%4}">${ic(icon,22)}</span>${name}`,'',`aria-label="${name}" title="${name}"`)
  ).join('')+'</nav>';
 }
 
@@ -41,24 +40,28 @@ const numberRange=(lo,hi)=>Array.from({length:hi-lo+1},(_,i)=>lo+i);
 function pitchOptions(lo,hi){return numberRange(lo,hi).map(n=>[n,midiName(n)]);}
 
 function mountInstrument(id,host){
+ host.dataset.tool=id;
  const tool=toolList.find(t=>t.id===id);
  host.innerHTML=`<div class="between bar">${circle('leave','back','返回练习列表')}<h2>${tool.name}</h2><span class="circle"></span></div><div class="tool-content"></div>`;
  const body=host.querySelector('.tool-content');
- const suspend=({piano:mountPocketPiano,vocal:mountWarmup,tuner:mountTuner,dictionary:mountDictionary})[id](body);
- return {suspend,destroy(){suspend();hush();}};
+ const suspend=({piano:mountPocketPiano,vocal:mountWarmup,tuner:mountTuner})[id](body);
+ return {suspend,resume:suspend.resume,destroy(){suspend();hush();}};
 }
 
-// Map each pointer to its own sample, including glissandos and chords.
+// A single horizontal drag pans the keyboard. Multiple fingers play independently.
 function mountPocketPiano(body){
- let start=60,count=1,sustain=false;
+ const whites=numberRange(36,96).filter(n=>!isBlackKey(n));
+ let start=7,count=2,sustain=false,gesture=null;
+ const limit=()=>whites.length-1-count*7;
+ try{sustain=localStorage.getItem('tingjie.sustain')==='on';}catch{}
  const held=new Map(),voices=new Set();
  body.innerHTML=`<div class="hero tool-hero">
-  <span class="tag">当前音</span><strong id="piano-current">—</strong><p id="piano-hz">按下琴键，听听它的音高</p></div>
-  <div class="between octave-bar"><button class="circle white" id="lower" aria-label="降低八度">−</button><strong id="pitch-range"></strong><button class="circle white" id="higher" aria-label="升高八度">+</button></div>
+  <span class="tag">当前音</span><strong id="piano-current">—</strong><p id="piano-hz">左右滑动换音域</p></div>
+  <div class="between octave-bar"><button class="circle white" id="lower" aria-label="降低八度">−</button><strong id="pitch-range" title="左右拖动音域"></strong><button class="circle white" id="higher" aria-label="升高八度">+</button></div>
   <div id="pocket"></div>
-  <div class="row piano-options"><div class="tabs mode-switch"><button id="one-oct">一组</button><button id="two-oct">两组</button></div>
+  <div class="row piano-options"><div class="tabs mode-switch"><button id="one-oct">一组</button><button id="two-oct">两组</button><button id="three-oct">三组</button></div>
   <button class="pale" id="sustain" aria-pressed="false">延音</button><button class="pale" id="mute-piano">止音</button></div>
-  <p class="tool-note">可以滑动弹奏，也可以同时按下多个琴键。打开延音后，松手会保留钢琴的余音。</p>`;
+  `;
  const $=id=>body.querySelector('#'+id);
  function showNotes(){
   const pitches=[...new Set([...held.values()].map(h=>h.pitch))].sort((a,b)=>a-b);
@@ -67,18 +70,25 @@ function mountPocketPiano(body){
   $('piano-hz').textContent=pitches.map(n=>hzFor(n).toFixed(1)).join(' · ')+' Hz';
  }
  function stop(){
+  if(gesture?.dragging)renderKeys();
+  gesture=null;
   for(const h of voices){h.cancelled=true;if(h.voice)releaseVoice(h.voice);}
   held.clear();voices.clear();
-  $('piano-current').textContent='—';$('piano-hz').textContent='按下琴键，听听它的音高';
+  $('piano-current').textContent='—';$('piano-hz').textContent='左右滑动换音域';
   for(const b of body.querySelectorAll('.pressed'))b.classList.remove('pressed');
  }
+ function rangeLabel(){
+  $('lower').disabled=start===0;$('higher').disabled=start===limit();
+  $('pitch-range').textContent=midiName(whites[start])+' – '+midiName(whites[start+count*7]);
+ }
+ function renderKeys(){
+  start=Math.max(0,Math.min(start,limit()));
+  rangeLabel();
+  keyboard.innerHTML=instrumentKeys(whites[start],whites[start+count*7]);
+ }
  function draw(){
-  stop();
-  start=Math.max(36,Math.min(start,96-count*12));
-  $('lower').disabled=start===36;$('higher').disabled=start+count*12===96;
-  $('pitch-range').textContent=midiName(start)+' – '+midiName(start+count*12);
-  $('pocket').innerHTML=instrumentKeys(start,start+count*12);
-  for(const [n,key] of [[1,'one-oct'],[2,'two-oct']]){
+  stop();renderKeys();
+  for(const [n,key] of [[1,'one-oct'],[2,'two-oct'],[3,'three-oct']]){
    $(key).classList.toggle('chosen',count===n);$(key).setAttribute('aria-pressed',count===n);
   }
  }
@@ -104,31 +114,72 @@ function mountPocketPiano(body){
    const sample=nearestSample(pianoSamples(),pitch),buffer=await loadSample(ctx,sample);
    if(h.cancelled)return;
    h.time=performance.now();
-   h.voice=pianoVoice(sample,buffer,pitch,ctx.currentTime,h.tapped ? .17 : 3,.58);
+   h.voice=pianoVoice(sample,buffer,pitch,ctx.currentTime,h.tapped ? .17 : 3,PIANO_GAIN);
    h.voice.node.addEventListener('ended',()=>voices.delete(h),{once:true});
   }catch(e){voices.delete(h);if(!h.cancelled)toast('钢琴音源暂时无法播放。');}
  }
  const keyboard=$('pocket');
- keyboard.onpointerdown=e=>{
-  const key=e.target.closest('[data-note]');if(!key||e.button!==0)return;
-  keyboard.setPointerCapture(e.pointerId);press(e.pointerId,key);
- };
- keyboard.onpointermove=e=>{
-  if(!held.has(e.pointerId))return;
-  const key=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-note]');
-  if(key&&keyboard.contains(key))press(e.pointerId,key);
- };
- keyboard.onpointerup=keyboard.onpointercancel=keyboard.onlostpointercapture=e=>lift(e.pointerId);
+ function begin(e){
+  if(e.button!==0||gesture?.dragging)return;
+  const key=e.target.closest('[data-note]');
+  if(!key&&e.currentTarget===keyboard)return;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  if(held.size||gesture){
+   // A second key makes this a chord, never a pan.
+   gesture=null;
+  }else{
+   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,from:start,unit:keyboard.clientWidth/(count*7+1),dragging:false};
+  }
+  if(key)press(e.pointerId,key);
+ }
+ function move(e){
+  const g=gesture;
+  if(g?.id===e.pointerId){
+   const dx=e.clientX-g.x;
+   if(!g.dragging){
+    if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(e.clientY-g.y))return;
+    stop();gesture=g;g.dragging=true;
+    // Only mount the full keyboard while panning. Snap back to whole keys on release.
+    keyboard.innerHTML=instrumentKeys(36,96);
+    keyboard.firstElementChild.style.width=whites.length*g.unit+'px';
+    keyboard.firstElementChild.setAttribute('aria-hidden','true');
+   }
+   const pos=Math.max(0,Math.min(limit(),g.from-dx/g.unit));
+   keyboard.firstElementChild.style.transform=`translate3d(${-pos*g.unit}px,0,0)`;
+   if(start!==Math.round(pos)){start=Math.round(pos);rangeLabel();}
+  }else if(held.has(e.pointerId)){
+   const key=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-note]');
+   if(key&&keyboard.contains(key))press(e.pointerId,key);
+  }
+ }
+ function end(e){
+  if(gesture?.id===e.pointerId){
+   if(gesture.dragging)renderKeys();
+   gesture=null;
+  }
+  lift(e.pointerId);
+ }
+ for(const area of [keyboard,$('pitch-range')]){
+  area.onpointerdown=begin;area.onpointermove=move;
+  area.onpointerup=area.onpointercancel=area.onlostpointercapture=end;
+ }
  keyboard.onclick=e=>{
   if(e.detail&&window.PointerEvent)return;
   const key=e.target.closest('[data-note]');if(key){press('click',key);lift('click');}
  };
- $('lower').onclick=()=>{start-=12;draw();};$('higher').onclick=()=>{start+=12;draw();};
+ $('lower').onclick=()=>{start-=7;draw();};$('higher').onclick=()=>{start+=7;draw();};
  $('one-oct').onclick=()=>{count=1;draw();};$('two-oct').onclick=()=>{count=2;draw();};
+ $('three-oct').onclick=()=>{count=3;draw();};
+ function syncPedal(){
+  $('sustain').setAttribute('aria-pressed',sustain);
+  $('sustain').textContent=sustain?'延音开':'延音关';
+ }
+ syncPedal();
  $('mute-piano').onclick=stop;
  $('sustain').onclick=()=>{
-  sustain=!sustain;$('sustain').setAttribute('aria-pressed',sustain);
-  if(!sustain)for(const h of voices)if(h.voice&&![...held.values()].includes(h))releaseVoice(h.voice);
+  sustain=!sustain;syncPedal();
+  try{localStorage.setItem('tingjie.sustain',sustain?'on':'off');}catch{}
+  if(!sustain)for(const h of voices)if(![...held.values()].includes(h)){if(h.voice)releaseVoice(h.voice);else h.tapped=true;}
  };
  draw();return stop;
 }
@@ -206,6 +257,7 @@ function mountWarmup(body){
    <label class="wide row cue"><input type="checkbox" id="chord-cue" checked>每组先弹大三和弦</label>
   </div>
   <div class="dock"><button class="big" id="warmup-play">${ic('play',18)}开始练声</button></div>`;
+ body.insertBefore($('vocal-keys'),body.querySelector('.dock'));
  const play=$('warmup-play');
  let plan;
  function reset(){
@@ -240,95 +292,6 @@ function mountWarmup(body){
 }
 
 
-const dictionaryScales=[...scales,...bluesScales];
-const dictionaryRoots=['C','C♯','D♭','D','D♯','E♭','E','F','F♯','G♭','G','G♯','A♭','A','A♯','B♭','B'];
-const accidental=n=>(n<0?'♭':'♯').repeat(Math.abs(n));
-function dictionaryNotes(root,chord,type,inversion=0){
- const letters='CDEFGAB',base=letters.indexOf(root[0]),alter=root.endsWith('♯')?1:root.endsWith('♭')?-1:0;
- const pc=diatonic[base]+alter,tonic=(pc<6?60:48)+pc;
- const intervals=chord?shapes[type]:dictionaryScales[type].notes;
- const degrees=chord?[0,2,4,6,10]:[
-  [0,2,3,4,4,6,7],[0,1,2,2,4,5,7],[0,2,3,4,6,7],[0,1,2,4,5,7]
- ][type-scales.length]||numberRange(0,7);
- const natural=n=>diatonic[n%7]+12*Math.floor(n/7);
- return intervals.map((interval,i)=>{
-  const degree=degrees[i],letter=base+degree;
-  return {pitch:tonic+interval+(i<inversion?12:0),name:letters[letter%7]+accidental(pc+interval-natural(letter)),
-   degree:accidental(interval-natural(degree))+(degree+1),root:i===0};
- }).sort((a,b)=>a.pitch-b.pitch);
-}
-
-function mountDictionary(body){
- const player=toolPlayer(),$=id=>body.querySelector('#'+id);
- let chord=false,notes,scaleType=0,chordType=0;
- body.innerHTML=`<div class="tabs mode-switch"><button id="scale-tab">音阶</button><button id="chord-tab">和弦</button></div>
-  <div class="tool-fields dict-fields">
-   ${instrumentSelect('dict-root','调 / 根音',dictionaryRoots.map(n=>[n,n]),'C')}
-   <div id="dict-types"></div><div class="wide" id="dict-inv"></div>
-  </div>
-  <div class="dict-card"><h3 id="dict-title"></h3><div id="dict-notes"></div><p id="dict-info" class="tool-note"></p></div>
-  <div id="dict-keys"></div>
-  <div class="dock"><button class="big" id="play-main"></button><button class="pale" id="play-alt"></button></div>`;
- function highlight(pitches=[]){
-  for(const b of body.querySelectorAll('[data-note]'))b.classList.toggle('pressed',pitches.includes(+b.dataset.note));
- }
- function draw(resetInversion){
-  player.stop();releaseKey();
-  const type=+$('dict-type').value,root=$('dict-root').value;
-  if(chord)chordType=type;else scaleType=type;
-  const shape=chord&&shapes[type],canInvert=chord&&shape.length<=4;
-  if(resetInversion){
-   $('dict-inv').hidden=!canInvert;
-   $('dict-inv').innerHTML=canInvert?instrumentSelect('inv','转位',shape.map((_,i)=>[i,invFull(i)]),0):'';
-  }
-  const inv=canInvert?+$('inv').value:0;
-  notes=dictionaryNotes(root,chord,type,inv);
-  const tonic=notes.find(n=>n.root).pitch,lo=notes[0].pitch,hi=notes[notes.length-1].pitch;
-  // Keep one octave when possible and include a white key on both edges.
-  let start=lo-lo%12,end=start+12;
-  if(hi>end){
-   start=lo-(isBlackKey(lo)?1:0);
-   end=Math.max(start+12,hi+(isBlackKey(hi)?1:0));
-  }
-  $('dict-title').textContent=chord?root+suffix[type]+(inv?'/'+notes[0].name:'')+' · '+qualities[type]:root+' '+dictionaryScales[type].name;
-  $('dict-notes').innerHTML=notes.map(n=>`<button data-note="${n.pitch}" class="${n.root?'root-note':''}"><small>${n.degree}</small>${n.name}</button>`).join('');
-  $('dict-info').textContent=chord?chordInfo[type]:dictionaryScales[type].info;
-  $('dict-keys').innerHTML=instrumentKeys(start,end,notes.map(n=>n.pitch),tonic);
-  for(const n of notes){
-   const key=$('dict-keys').querySelector('[data-note="'+n.pitch+'"]');
-   key.textContent=n.name;key.setAttribute('aria-label',n.name);
-  }
- }
- function switchType(isChord){
-  player.stop();chord=isChord;
-  for(const [id,selected] of [['scale-tab',!chord],['chord-tab',chord]]){
-   $(id).classList.toggle('chosen',selected);$(id).setAttribute('aria-pressed',selected);
-  }
-  $('dict-types').innerHTML=instrumentSelect('dict-type',chord?'和弦类型':'音阶类型',
-   (chord?qualities:dictionaryScales.map(s=>s.name)).map((name,i)=>[i,name]),chord?chordType:scaleType);
-  $('play-main').innerHTML=ic('play',18)+(chord?'柱式':'上行');
-  $('play-alt').innerHTML=ic('play',18)+(chord?'分解':'下行');
-  draw(true);
- }
- function play(button,alt){
-  const pitches=notes.map(n=>n.pitch);
-  if(!chord&&alt)pitches.reverse();
-  const events=chord&&!alt?[{pitches,duration:1.8,gap:0}]:
-   pitches.map((pitch,i)=>({pitches:[pitch],duration:i===pitches.length-1 ? .8 : .4,gap:0}));
-  player.play(button,events,ev=>highlight(ev.pitches),()=>highlight());
- }
- $('play-main').onclick=e=>play(e.currentTarget,false);
- $('play-alt').onclick=e=>play(e.currentTarget,true);
- $('scale-tab').onclick=()=>switchType(false);$('chord-tab').onclick=()=>switchType(true);
- body.onchange=e=>draw(e.target.id==='dict-type');
- body.onclick=e=>{
-  const key=e.target.closest('[data-note]');if(!key)return;
-  player.stop();previewKey(+key.dataset.note);
- };
- switchType(false);return player.stop;
-}
-
-
 // YIN cumulative mean normalized difference. Analyse a short local buffer only.
 function estimatePitch(samples,rate){
  // Subsample the comparison points, but keep single-sample lags for high notes.
@@ -354,7 +317,7 @@ function estimatePitch(samples,rate){
  }
  return null;
 }
-function tuningFor(freq,a4){
+function tuningFor(freq,a4=440){
  const midi=69+12*Math.log2(freq/a4),note=Math.round(midi);
  return {note,cents:Math.round(100*(midi-note))};
 }
@@ -374,7 +337,7 @@ function mountTuner(body){
   </div>`;
  let stream,source,analyser,frame,serial=0,busy=false;
  const listen=$('listen'),message=$('listen-msg'),reference=$('play-ref');
- const hint='点「开始调音」后才会使用麦克风。声音只在本机分析，不保存、不上传。';
+ const hint='调音已暂停。声音只在本机分析。';
  function show(freq){
   $('needle').hidden=!freq;
   if(!freq){
@@ -401,7 +364,7 @@ function mountTuner(body){
   }
   releaseKey();busy=true;const ticket=++serial;
   listen.innerHTML=ic('stop',18)+'取消';listen.classList.add('running');
-  reference.disabled=true;message.textContent='请允许使用麦克风，或点取消。';
+  reference.disabled=false;message.textContent='正在连接麦克风…';
   try{
    const ctx=audioContext();
    if(ctx.state!=='running')await ctx.resume();
@@ -418,13 +381,14 @@ function mountTuner(body){
    analyser.fftSize=ctx.sampleRate>64000?8192:4096;
    source.connect(analyser);
    listen.innerHTML=ic('stop',18)+'停止调音';
+   reference.disabled=false;
    message.textContent='指针在左边表示偏低，在右边表示偏高。对准中线即可。';
    const samples=new Float32Array(analyser.fftSize);
    let last=-100;
    function update(now){
     if(serial!==ticket)return;
     if(now-last>=75){
-     last=now;analyser.getFloatTimeDomainData(samples);show(estimatePitch(samples,ctx.sampleRate));
+     last=now;analyser.getFloatTimeDomainData(samples);show(previewVoice?null:estimatePitch(samples,ctx.sampleRate));
     }
     frame=requestAnimationFrame(update);
    }
@@ -445,14 +409,17 @@ function mountTuner(body){
    const ctx=audioContext();
    if(ctx.state!=='running')await ctx.resume();
    if(ticket!==previewToken)return;
-   const node=ctx.createOscillator(),vol=ctx.createGain(),t=ctx.currentTime;
-   node.frequency.value=refHz();node.connect(vol);vol.connect(ctx.destination);
-   vol.gain.setValueAtTime(0,t);vol.gain.linearRampToValueAtTime(.16,t+.02);
-   vol.gain.setValueAtTime(.16,t+1.35);vol.gain.linearRampToValueAtTime(0,t+1.5);
+   const node=ctx.createOscillator(),vol=ctx.createGain(),t=ctx.currentTime,level=.24;
+   node.frequency.value=refHz();node.connect(vol);vol.connect(playbackOutputs(ctx).direct);
+   vol.gain.setValueAtTime(0,t);vol.gain.linearRampToValueAtTime(level,t+.02);
+   vol.gain.setValueAtTime(level,t+1.35);vol.gain.linearRampToValueAtTime(0,t+1.5);
    node.onended=()=>{node.disconnect();vol.disconnect();if(previewVoice?.node===node)previewVoice=null;};
    node.start(t);node.stop(t+1.5);previewVoice={node,vol};
   }catch(e){toast('无法播放参考音，请检查音频设备。');}
  };
  listen.onclick=start;body.onchange=updateRef;
- stop();updateRef();return stop;
+ let resumeListening=false;
+ function suspend(){resumeListening=busy;stop();}
+ suspend.resume=()=>{if(resumeListening&&!busy){resumeListening=false;start();}};
+ stop();updateRef();start();return suspend;
 }

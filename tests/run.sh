@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p build
 pids=()
-for t in audio range e2e flow scopes edge; do
+for t in audio range e2e flow scopes edge practice; do
  node "$t.cjs" >"build/$t.log" 2>&1 &
  pids+=($!)
 done

@@ -2,13 +2,15 @@ require('./browser.cjs')(async({page,fn,act,historyBack,wait,resize,checkWidth,t
  const tag=()=>fn(()=>[session?.answered,session?.correct,session?.done,session?.q?.uid,audit.length]);
  const enter=async id=>{await act('start:'+id);await page.waitForFunction(()=>session&&session.seen)};
  const configId=async()=>{await act('settings');await page.waitForSelector('.sheet')};
- const apply=async()=>{await act('apply');await page.waitForFunction(()=>draft===null);await wait(80)};
+ const apply=async()=>{await act('dismiss');await page.waitForFunction(()=>draft===null);await wait(80)};
  const wrong=async()=>await fn(()=>session.q.indices.find(v=>v!==session.q.answer));
  await enter(0);await configId();
  for(const v of await fn(()=>[...draft.m[0].intervals].filter(x=>![3,4].includes(x)))){
   await page.locator('[data-key="intervals"][data-val="'+v+'"]').tap()
  }
  await page.locator('[data-key="dir"][data-val="0"]').tap();
+ assert.equal(await page.locator('[data-act=apply],[data-act=gapply]').count(),0);
+ assert.deepEqual(await fn(()=>loadConfig().m[0].intervals),[3,4]);
  await snap('intervals');await apply();
  assert.deepEqual(await fn(()=>config.m[0].intervals),[3,4]);
  const uid1=(await tag())[3];
@@ -62,7 +64,10 @@ require('./browser.cjs')(async({page,fn,act,historyBack,wait,resize,checkWidth,t
       q.answer.forEach(a=>press('choose:'+a));press('submit');
      }else{
       if(q.id===3&&i===0){press('notation');press('notation');press('notation')}
-      press('assess');await new Promise(r=>setTimeout(r,10));press('judge:'+(i===1?0:1));
+      press('hear:correct');await new Promise(r=>setTimeout(r,10));press('sing-next');
+      for(let i=0;i<60&&!session.seen;i++)await new Promise(r=>setTimeout(r,6));
+      if(session.answered!==i+1)throw Error('singing count');
+      continue;
      }
      if(!session.done||session.answered!==i+1)throw Error('count '+[i,session.answered,session.done]);
      press('advance');for(let i=0;i<50&&!session.seen;i++)await new Promise(r=>setTimeout(r,6))

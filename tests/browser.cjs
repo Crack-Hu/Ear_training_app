@@ -22,6 +22,7 @@ module.exports=async function run(test,options={}){
  });
  await page.addInitScript(()=>{
   window.audit=[];
+  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:undefined});
   const keys=new WeakMap();
   const decode=BaseAudioContext.prototype.decodeAudioData;
   BaseAudioContext.prototype.decodeAudioData=function(bytes,...rest){
@@ -35,6 +36,7 @@ module.exports=async function run(test,options={}){
   const fn=AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start=function(t,...rest){
    const source=keys.get(this.buffer);
+   if(!source&&document.querySelector('#metronome'))return fn.call(this,t,...rest);
    if(!source)throw Error("Missing sample");
    const note=69+12*Math.log2(this.playbackRate.value*source.hz/440);
    const n=Math.round(note);

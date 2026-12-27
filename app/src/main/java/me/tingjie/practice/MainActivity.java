@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -87,6 +88,14 @@ public final class MainActivity extends Activity {
         settings.setTextZoom(100);
 
         page.setWebChromeClient(new WebChromeClient() {
+            // The offline page changes its title on piano entry and on return to the menu.
+            // Same-document history navigation does not reliably notify WebViewClient.
+            @Override public void onReceivedTitle(WebView view, String title) {
+                int orientation = "听阶 · 随身钢琴".equals(title)
+                    ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+                if (getRequestedOrientation() != orientation) setRequestedOrientation(orientation);
+            }
             @Override public void onPermissionRequest(PermissionRequest request) {
                 Uri origin = request.getOrigin();
                 String[] resources = request.getResources();

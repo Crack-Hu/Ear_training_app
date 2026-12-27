@@ -64,9 +64,9 @@ function makeRhythm(q,mc){
   }else{
     q.indices=mc.cells.slice();q.opts=q.indices.map(i=>rhythmCells[i][0]);q.subs=q.indices.map(i=>rhythmCells[i][1]);
     q.answer=q.pattern.slice();
-    q.title='写下每一拍的节奏';q.hint='每拍都有一个音落在拍头。听清这一拍里还有几下，分别落在哪里。';
+    q.title='写下每一拍的节奏';q.hint='听完四拍，按顺序点选每一拍的音符。';
     q.tag='4/4 拍 · '+q.bpm+' BPM · 4 格';
-    q.info='对照时点任意一格可以单独再听那一拍。每拍只有一个音落在拍头。';
+    q.info='每拍的第一下都落在拍头。先数一拍里有几下，再听间隔是否相等。';
   }
   return q;
 }
@@ -97,24 +97,36 @@ function rhythmSounds(q,variant='ask',answer=q.answer){
   }
   return events;
 }
+const rhythmLabels=['四分音符','两个八分音符','八分音符三连音','附点八分音符和十六分音符','两个十六分音符和一个八分音符','一个八分音符和两个十六分音符','四个十六分音符'];
+// Keep the mirror pair together regardless of saved IDs or selection order.
+function rhythmPalette(available,button){
+ const show=i=>available.includes(i);
+ const even=[0,1,2,6].filter(show).map(button).join('');
+ const mixed=[5,4].filter(show);
+ let pair=mixed.map(button).join('');
+ if(mixed.length===2)pair=`<div class="rh-pair" role="group" aria-label="前八后十六与前十六后八">${pair}</div>`;
+ const uneven=pair+(show(3)?button(3):'');
+ const row=html=>html?`<div class="rh-row">${html}</div>`:'';
+ return `<div class="rh-palette">${row(even)}${row(uneven)}</div>`;
+}
+function rhythmIcon(index){
+  if(index==null)return '<div style="height:48px"></div>';
+  const xs=[[30],[16,44],[10,30,50],[14,46],[9,23,49],[9,35,49],[7,22,37,52]][index];
+  const notes=xs.map(x=>`<ellipse cx="${x}" cy="34" rx="5" ry="3.55" transform="rotate(-20 ${x} 34)"/><path d="M${x+4.2} 34V11" stroke="currentColor" stroke-width="1.45"/>`).join('');
+  let markings='';
+  if(index!==0)markings+=`<rect x="${xs[0]+3.48}" y="10.5" width="${xs[xs.length-1]-xs[0]+1.44}" height="3.8"/>`;
+  if(index===2)markings+='<text x="34" y="9" text-anchor="middle" font-size="10" font-weight="700">3</text>';
+  if(index===3)markings+='<circle cx="23" cy="33" r="1.8"/><rect x="41" y="17" width="9.8" height="3.3"/>';
+  if(index>=4)markings+=`<rect x="${[12.5,38.5,10.5][index-4]}" y="17" width="${index===6?46.4:15.4}" height="3.3"/>`;
+  return `<svg class="rh-icon" aria-hidden="true" width="100%" viewBox="0 0 64 43" fill="currentColor">${notes}${markings}</svg>`;
+}
 function rhythmBoard(q,showAnswer=false){
   const cells=showAnswer||q.id===16?q.pattern:q.id===18?q.reference:[null,null,null,null];
-  function diagram(index){
-    if(index==null)return '<div style="height:48px"></div>';
-    const xs=[[30],[16,44],[10,30,50],[14,46],[9,23,49],[9,35,49],[7,22,37,52]][index];
-    const notes=xs.map(x=>`<ellipse cx="${x}" cy="34" rx="5" ry="3.55" transform="rotate(-20 ${x} 34)"/><path d="M${x+4.2} 34V11" stroke="currentColor" stroke-width="1.45"/>`).join('');
-    let markings='';
-    if(index!==0)markings+=`<rect x="${xs[0]+3.48}" y="10.5" width="${xs[xs.length-1]-xs[0]+1.44}" height="3.8"/>`;
-    if(index===2)markings+='<text x="34" y="9" text-anchor="middle" font-size="10" font-weight="700">3</text>';
-    if(index===3)markings+='<circle cx="23" cy="33" r="1.8"/><rect x="41" y="17" width="9.8" height="3.3"/>';
-    if(index>=4)markings+=`<rect x="${[12.5,38.5,10.5][index-4]}" y="17" width="${index===6?46.4:15.4}" height="3.3"/>`;
-    return `<svg aria-hidden="true" width="100%" viewBox="0 0 64 43" fill="currentColor" style="max-width:80px;margin:auto">${notes}${markings}</svg>`;
-  }
-  return `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0;text-align:center">
+  return `<div class="rh-board" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0;text-align:center">
     ${cells.map((index,i)=>{
       const mark=showAnswer&&q.id===18&&q.answer===i;
       return `<div style="padding:7px 1px;border-radius:13px;border:1px solid ${mark?'#7aab9c':'var(--line)'};background:${mark?'var(--mint)':'white'};color:var(--g)">
-        <small style="font-size:11px">第 ${i+1} 拍</small>${diagram(index)}<div style="font-size:13px;font-weight:600">${index==null?'—':rhythmCells[index][0]}</div>
+        <small style="font-size:11px">第 ${i+1} 拍</small>${rhythmIcon(index)}<div style="font-size:13px;font-weight:600">${index==null?'—':rhythmCells[index][0]}</div>
       </div>`;
     }).join('')}
   </div>`;

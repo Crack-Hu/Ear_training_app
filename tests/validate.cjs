@@ -3,17 +3,22 @@ const assets=__dirname+'/../app/src/main/assets/';
 const ROOT=assets+'js/';
 const page=fs.readFileSync(assets+'index.html','utf8');
 const files=Array.from(page.matchAll(/<(?:script|link) [^>]*?(?:src|href)="([^"]+)"/g),m=>m[1]);
-assert.deepEqual(files,['styles.css','audio/piano.js','js/score.js','js/icons.js','js/engine.js','js/rhythm.js','js/metronome.js','js/instruments.js','js/app.js']);
+assert.deepEqual(files,['styles.css','audio/piano.js','js/score.js','js/icons.js','js/engine.js','js/rhythm.js','js/metronome.js','js/instruments.js','js/singing.js','js/app.js']);
 for(const file of files)assert.ok(fs.existsSync(assets+file),file);
 const bank=vm.runInNewContext(fs.readFileSync(assets+'audio/piano.js','utf8')+'\npianoBank');
 assert.equal(bank.length,21);
-bank.forEach(({key,b64},index)=>{
+bank.forEach(({key,b64,hz},index)=>{
  assert.equal(key,36+index*3);
  const bytes=Buffer.from(b64,'base64');
- assert.equal(bytes.toString('ascii',0,4),'RIFF');
- assert.equal(bytes.toString('ascii',8,12),'WAVE');
+ assert.equal(bytes.toString('ascii',0,4),'fLaC');
+ assert.equal(bytes[4]&127,0); // First metadata block must be STREAMINFO.
+ assert.equal(bytes.readUIntBE(18,3)>>>4,44100);
+ assert.equal((bytes[20]>>>1)&7,1); // Two channels.
+ assert.equal(((bytes.readUInt16BE(20)>>>4)&31)+1,16);
+ assert(bytes.readUInt32BE(22)>44100*3);
+ assert(Math.abs(69+12*Math.log2(hz/440)-key)<.5);
 });
-const js=['score','icons','engine','rhythm','metronome','instruments','app'].map(file=>fs.readFileSync(ROOT+file+'.js','utf8')).join('\n');
+const js=['score','icons','engine','rhythm','metronome','instruments','singing','app'].map(file=>fs.readFileSync(ROOT+file+'.js','utf8')).join('\n');
 assert.doesNotMatch(page+js,/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|eval)\s*\(|<iframe|https:\/\//);
 const noop=()=>{};
 const el={innerHTML:'',addEventListener:noop,querySelector:noop};
@@ -23,8 +28,8 @@ function run(){
  const menuHtml=home();
  assert(!menuHtml.includes('data-act="settings"'));
  assert.equal(menuHtml.match(/data-act="start:/g).length,24);
- assert.equal(menuHtml.match(/data-act="tool:/g).length,5);
- for(const id of ['piano','metronome','vocal','tuner','dictionary'])assert(menuHtml.includes('data-act="tool:'+id+'"'));
+ assert.equal(menuHtml.match(/data-act="tool:/g).length,4);
+ for(const id of ['piano','metronome','vocal','tuner'])assert(menuHtml.includes('data-act="tool:'+id+'"'));
  const keys=instrumentKeys(48,72,[48,52,55],48);
  assert.equal(keys.match(/data-note=/g).length,25);
  assert.equal(keys.match(/marked/g).length,3);
@@ -45,22 +50,6 @@ function run(){
  assert(buildWarmup({...warmup,root:84}).error);
  for(const [_,pattern] of warmupPatterns.slice(0,-1))assert(buildWarmup({...warmup,pattern}).events.length);
 
- assert.equal(dictionaryNotes('F♯',false,0).map(n=>n.name).join(' '),'F♯ G♯ A♯ B C♯ D♯ E♯ F♯');
- assert.equal(dictionaryNotes('C',true,8).map(n=>n.name).join(' '),'C E♭ G♭ B♭♭');
- assert.equal(dictionaryNotes('B♭',true,5,1).map(n=>n.name).join(' '),'D F A♭ B♭');
- for(const root of dictionaryRoots)for(const chord of [true,false]){
-  const kinds=chord?shapes:dictionaryScales.map(s=>s.notes);
-  kinds.forEach((offsets,type)=>{
-   for(let i=0;i<(chord&&offsets.length<=4?offsets.length:1);i++){
-    const notes=dictionaryNotes(root,chord,type,i);
-    assert.equal(notes.length,offsets.length);
-    assert(notes.every((n,j)=>n.pitch>=36&&n.pitch<=96&&(!j||n.pitch>notes[j-1].pitch)));
-    const tonic=dictionaryNotes(root,chord,type)[0].pitch;
-    assert.equal(notes.find(n=>n.root).pitch,tonic+(i?12:0));
-    assert.deepEqual(notes.map(n=>n.pitch),offsets.map((n,j)=>n+tonic+(j<i?12:0)).sort((a,b)=>a-b));
-   }
-  });
- }
  assert.equal(estimatePitch(new Float32Array(4096),48000),null);
  for(const rate of [44100,48000,96000])for(const note of numberRange(36,96))for(const cents of [-33,0,28]){
   const f=hzFor(note,442)*2**(cents/1200);
@@ -72,7 +61,7 @@ function run(){
   assert.equal(reading.note,note);
   assert(Math.abs(reading.cents-cents)<=3,JSON.stringify({rate,note,cents,reading}));
  }
- console.log('Passed tool menu, piano, vocal warmup, dictionary and tuner checks');
+ console.log('Passed tool menu, piano, vocal warmup and tuner checks');
  const {parseRhythm,quarter,duration,toggleMark,restore,total:beatTicks,beats,examples}=metronomeNotation;
  for(const ticks of [480,240,120,60,30,15])for(const tone of [0,1,2,3])for(const mark of [null,3,5]){
    const original=mark?[ticks,tone,mark]:[ticks,tone],note=original.slice();
@@ -160,6 +149,15 @@ function run(){
    assert.notEqual(session.q.answer,q.answer);
  }
  session=null;config=previousConfig;
+ for(const mark of [3,5]){
+   const notes=[[60,1],[180,2,mark]];
+   for(const [cursor,expected] of [[2,[[60,1],[180,2]]],[2,[[60,1],[120,2]]],[1,[[60,1]]]]){
+     assert.equal(metronomeNotation.eraseBefore(notes,2),cursor);
+     assert.deepEqual(notes,expected);
+   }
+ }
+ assert.equal(octaveShift(60,72),-12);
+ assert.equal(octaveShift(72.2,60),12);
  console.log('Passed tonic, metronome, dot and tuplet checks');
  const pc=p=>((p%12)+12)%12;
  const triad=(p,k,t,i)=>{
@@ -180,10 +178,14 @@ function run(){
     const check=(v='ask',a=ans)=>{
        const ev=drillSounds(q,v,a);
        assert(ev&&ev.length,'empty '+v);
-       const rows=ev.map(e=>{
+       const rows=ev.map((e,i)=>{
         const p=e.pitches;
         assert(p.length&&p.every(x=>Number.isInteger(x)&&x>=mc.lo&&x<=mc.hi),'bad '+v+' '+[a,p,'in',mc.lo,mc.hi]);
         assert(e.duration>0&&e.gap>=0,'timing');
+        if(p.length>=3&&([4,5,6,8,10,20,23].includes(id)||v==='tonic')){
+         assert(e.duration>=1.7&&e.release>=.35,'short isolated chord in '+id);
+        }
+        if([9,11,21].includes(id)||(id===7&&i>0))assert(!e.release,'do not stretch progressions or rhythm');
         return p;
        });
        checks++;
@@ -286,14 +288,13 @@ async function tunerLifecycle(){
    for(let i=0;i<buf.length;i++)buf[i]=.4*Math.sin(i*440*2*Math.PI/48000);
   }})};
  const suspend=mountTuner({querySelector:node}),listen=node('#listen');
- assert.equal(requested,0);
- const late=listen.onclick();
- suspend();resolve(input);await late;
+ assert.equal(requested,1);
+ suspend();resolve(input);await Promise.resolve();
  assert.equal(stopped,1);
  const current=listen.onclick();
  resolve(input);await current;
  assert.equal(node('#tune-note').textContent,'A4');
- assert.equal(node('#play-ref').disabled,true);
+ assert.equal(node('#play-ref').disabled,false);
  await listen.onclick();assert.equal(stopped,2);
  assert.equal(node('#play-ref').disabled,false);
  const next=listen.onclick();

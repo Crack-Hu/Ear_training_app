@@ -19,6 +19,54 @@ require('./browser.cjs')(async({page,fn,act,historyBack,assert,wait,local})=>{
  assert.deepEqual(report.keys,report.notes);
  assert.equal(report.samples.length,21);
  console.log('Pitch/nearest sample and rapid cancel checks passed for 61 chromatic notes, '+report.samples.length+' independent recordings.');
+ const decay=await fn(async()=>{
+    hush();
+    const sampleRate=44100,ctx=ac=new OfflineAudioContext(2,sampleRate*2.4,sampleRate);
+    Object.defineProperty(ac,'state',{value:'running'});
+    const events=drillSounds({id:4,k:0,base:60,answer:0,inv:0});
+    if(!await hear(events))throw Error('chord failed');
+    const chord=await ctx.startRendering();
+    return [0,1].map(ch=>{
+      const data=chord.getChannelData(ch);
+      const rms=(a,b)=>{
+       const clip=data.slice(Math.round(sampleRate*a),Math.round(sampleRate*b));
+       return Math.sqrt(clip.reduce((sum,v)=>sum+v*v,0)/clip.length);
+      };
+      return [rms(.08,.2),rms(1.7,1.92),rms(2.25,2.39)];
+    });
+ });
+ for(const [attack,tail,silence] of decay){
+   assert(attack>.02&&tail>.001&&tail<attack&&silence<.00001);
+ }
+ assert.notDeepEqual(decay[0],decay[1]);
+ console.log('Stereo chord sustain, release and silence passed');
+ // Render a normal exercise, then ten concurrent keys at the pocket piano's full level.
+ const levels=await fn(async()=>{
+    hush();
+    const rate=48000,ctx=ac=new OfflineAudioContext(2,rate*3,rate);
+    Object.defineProperty(ctx,'state',{value:'running'});
+    const events=[[60],[60,64,67]].map(pitches=>({pitches,duration:.8,gap:.2}));
+    if(!await hear(events))throw Error('exercise output failed');
+    for(const pitch of [48,52,55,59,60,64,67,69,71,72]){
+     const sample=nearestSample(pianoSamples(),pitch);
+     pianoVoice(sample,await loadSample(ctx,sample),pitch,2,.8,PIANO_GAIN);
+    }
+    const out=await ctx.startRendering();
+    return [0,1,2].map(t=>{
+     let sum=0,peak=0;
+     for(let ch=0;ch<2;ch++){
+      const data=out.getChannelData(ch);
+      for(let i=t*rate;i<(t+1)*rate;i++){
+       sum+=data[i]*data[i];peak=Math.max(peak,Math.abs(data[i]));
+      }
+     }
+     return {rms:Math.sqrt(sum/(2*rate)),peak};
+    });
+ });
+ for(const {rms,peak} of levels){
+   assert(rms>.105&&peak<.94,'unexpected output level '+JSON.stringify({rms,peak}));
+ }
+ console.log('Single notes, chords and ten-key peak protection passed');
  const pcm=await fn(async()=>{
     hush();
     const ctx=ac=new OfflineAudioContext(1,22050*3.4,22050);

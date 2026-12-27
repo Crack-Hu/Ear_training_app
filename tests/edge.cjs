@@ -1,14 +1,14 @@
 require('./browser.cjs')(async({fn,act,page,wait,historyBack,assert,checkWidth,resize,snap,text})=>{
  const enter=async id=>{await act('start:'+id);await page.waitForFunction(()=>session?.seen)};
  const modify=async()=>{await act('settings');await page.waitForSelector('.sheet')};
- const save=async()=>{await act('apply');await page.waitForFunction(()=>draft===null);await wait(60)};
+ const save=async()=>{await act('dismiss');await page.waitForFunction(()=>draft===null);await wait(60)};
  await enter(5);
  await fn(()=>audit.length=0);await act('hear:root');await wait(40);
  assert.deepEqual(await fn(()=>audit.map(x=>x.n)),[await fn(()=>session.q.base)]);
  await historyBack();await enter(2);await modify();
  await page.locator('[data-act="rot"][data-val="on"]').tap();
  const input=page.locator('[data-num=rotateN]');
- await input.fill('0');await act('apply');await wait(100);
+ await input.fill('0');await wait(100);assert(await page.locator('.settings-error').innerText());
  assert.equal(await fn(()=>!!draft),true);
  await input.fill('1');await input.blur();
  await page.locator('[data-key="length"][data-val="8"]').tap();

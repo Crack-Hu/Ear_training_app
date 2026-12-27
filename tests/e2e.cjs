@@ -8,14 +8,17 @@ require('./browser.cjs')(async({page,fn,checkWidth,resize,act,wait,snap,assert,t
    const wait=t=>new Promise(r=>setTimeout(r,t));
    async function until(test){for(let n=0;n<120&&!test();n++)await wait(5)}
    for(const id of MODULE_IDS){
-    if(id!==0){hush();session=null;startModule(id)}
+    if(id!==0){stopVoice();hush();session=null;startModule(id)}
     await until(()=>session.seen);
     for(const hit of [false,true]){
      const q=session.q, old=session.answered;
      validate(session.seen,'no voice');
      checkBody();
      if(subjective(q)){
-      press('assess');await wait(5);checkBody();press('judge:'+(hit?1:0));
+      validate(!!document.querySelector('#pitch-trace'),'no pitch monitor');
+      press('hear:correct');await wait(15);checkBody();press('sing-next');
+      validate(session.q!==q&&session.answered===old+1,'singing advance');
+      await until(()=>session.seen);n++;continue;
      }else if(tap(q)){
       const pad=document.querySelector('.rh-pad');let stamp=50;
       const gaps=pad.closest('.rh-panel').dataset.gaps.split(',').map(Number);
@@ -47,7 +50,7 @@ require('./browser.cjs')(async({page,fn,checkWidth,resize,act,wait,snap,assert,t
      }
      press('advance');await until(()=>session.seen);n++
     }
-    validate(session.answered===2&&session.correct===1,'stat');
+    validate(session.answered===2&&session.correct===(subjective(session.q)?0:1),'stat');
    }
    return {graded:n,soloChecks:cells,comparisonChecks:count}
  }));

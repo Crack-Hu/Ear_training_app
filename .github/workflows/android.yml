@@ -34,13 +34,13 @@ jobs:
           if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
             sdkmanager 'build-tools;35.0.0' 'platforms;android-35'
           fi
-          version="0.4.1-build.$GITHUB_RUN_NUMBER"
+          version="0.5.3-build.$GITHUB_RUN_NUMBER"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || exit 1
             version="${GITHUB_REF_NAME#v}"
           fi
           ./gradlew --no-daemon :app:assembleRelease \
-            -PtingjieVersionCode="$((4 + GITHUB_RUN_NUMBER))" \
+            -PtingjieVersionCode="$((12 + GITHUB_RUN_NUMBER))" \
             -PtingjieVersionName="$version"
 
       - name: 使用听阶固定签名并校验 APK

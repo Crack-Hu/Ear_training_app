@@ -334,6 +334,7 @@ function newTask(id,k,mc){
   q.tag=len+' 个等时音';
   q.title=id===2?'按顺序填入听到的音级':'看谱唱一遍';
   q.hint=id===2?'先听主和弦，停顿后是听写音组。':'先听起音，唱完整组，再听钢琴核对。';
+  if(id===3)q.reference=mc.reference;
   if(id===15){q.title='听完后，凭记忆唱出来';q.hint='先听完整音组，模唱后再看谱核对。';}
   q.info=id===2?'把有跳进的位置单独唱一次，再从头唱到尾。':'可移到舒适的八度，保持音与音之间的距离。';
   break;}
@@ -470,13 +471,17 @@ function answerName(q,v){
  const i=q.indices.indexOf(v);
  return i>=0?q.opts[i]+(q.subs&&q.subs[i]?'（'+q.subs[i]+'）':''):String(v);
 }
+// Isolated chords can ring out. Progressions and rhythm drills keep their own beat.
+function blockChord(pitches,duration=2.2,gap=.3){
+ return {pitches,duration,gap,release:.42};
+}
 function drillSounds(q,variant='ask',answer=q.answer){
  if(q.findTonic)return tonicSounds(q,variant);
  const {id,k}=q,lo=q.lo,hi=q.hi;
  const tonic=q.tb!=null?chord(q.tb,0,0):chord(rootPitch(k),0,0);
  const out=[];
  const add=(pitches,duration=.88,gap=.19)=>out.push({pitches,duration,gap});
- const ref=()=>add(tonic,.8,.42);
+ const ref=(slow=false)=>out.push(variant==='tonic'?blockChord(tonic):blockChord(tonic,slow?1.8:1.45,.36));
  if(id>=16&&id!==20&&id!==21&&id!==23&&id!==24)return rhythmSounds(q,variant,answer);
  const degPitch=d=>q.base+diatonic[d-1];
  const keyChord=(f,inv)=>{const shape=DEG_SHAPE[f],pc=((k+diatonic[f])%12+12)%12,b=nearestBase(pc,chordOffsets(shape,inv),lo,hi,q.tb+diatonic[f]);return b==null?null:chord(b,shape,inv);};
@@ -495,17 +500,17 @@ function drillSounds(q,variant='ask',answer=q.answer){
    if(variant==='first'){add([a],1.0,.2);return out;}
    add([a],.62,.11);add([b],.98,.2);return out;}
   case 1:{
-   if(variant==='tonic'){add(tonic,.85,.2);return out;}
+   if(variant==='tonic'){ref();return out;}
    const slow=variant==='slow';
-   add(tonic,slow?1.0:.78,.4);add([degPitch(answer)],slow?1.15:.95,.2);return out;}
+   ref(slow);add([degPitch(answer)],slow?1.15:.95,.2);return out;}
   case 2:{
    if(variant==='tonic'){ref();return out;}
-   if(variant==='ask'||variant==='slowAsk')add(tonic,variant==='slowAsk'?1.0:.85,.44);
+   if(variant==='ask'||variant==='slowAsk')ref(variant==='slowAsk');
    const step=variant==='slow'||variant==='slowAsk'?.95:.62,seq=variant==='other'?answer:q.answer;
    for(const d of seq||[]){if(d==null)continue;add([degPitch(d)],step*.86,step*.14);}
    return out;}
   case 3:case 15:{
-   if(id===3&&variant==='first'){add([degPitch(q.answer[0])],1.0,.2);return out;}
+   if(id===3&&variant==='first'){const cue=sightPitch(q);if(cue!=null)add([cue],1.0,.2);return out;}
    const step=variant==='slow'?.95:.64,seq=variant==='other'?answer:q.answer;
    for(const d of seq||[]){if(d==null)continue;add([degPitch(d)],step*.86,step*.14);}
    return out;}
@@ -515,7 +520,7 @@ function drillSounds(q,variant='ask',answer=q.answer){
    const tones=chord(base,answer,inv);
    if(variant==='bass'){add([tones[0]],.95,.15);return out;}
    if(variant==='split'){for(const p of tones)add([p],.55,.05);return out;}
-   add(tones,1.1,.3);return out;}
+   out.push(blockChord(tones));return out;}
   case 5:{
    const pos=Number.isInteger(answer)?answer:q.answer;
    if(variant==='root'){add([q.base],.85,.15);return out;}
@@ -523,22 +528,22 @@ function drillSounds(q,variant='ask',answer=q.answer){
    const tones=chord(q.base,q.type,pos);
    if(variant==='split'){for(const p of tones)add([p],.55,.06);return out;}
    if(variant==='bass'){add([tones[0]],1.0,.2);return out;}
-   add(tones,1.12,.3);return out;}
+   out.push(blockChord(tones));return out;}
   case 6:case 20:{
    const shape=id===20?jazzChords[answer].shape:answer,tones=chord(q.base,shape,0);
    if(variant==='bass'){add([tones[0]],.95,.15);return out;}
    if(variant==='split'||(id===20&&q.style===1)){for(const p of tones)add([p],.55,.05);return out;}
-   add(tones,1.1,.3);return out;}
+   out.push(blockChord(tones));return out;}
   case 7:{
    if(variant==='tonic'){ref();return out;}
-   if(['ask','correct','slow'].includes(variant))ref();
+   if(['ask','correct','slow'].includes(variant))ref(variant==='slow');
    const slow=variant==='slow',seq=variant==='other'?answer:q.answer,invs=q.invs||[];
    (seq||[]).forEach((f,j)=>{if(f==null)return;const tones=keyChord(f,invs[j]||0);if(!tones)return;add(variant==='bass'?[tones[0]]:tones,slow?1.15:.82,slow?.35:.22);});
    return out;}
   case 8:{
    if(variant==='root'){add([q.base],.9,.15);return out;}
    const tones=chord(q.base,q.type,0);
-   if(q.mode===1){for(const p of tones)add([p],.5,.05);}else add(tones,1.05,.28);
+   if(q.mode===1){for(const p of tones)add([p],.5,.05);}else out.push(blockChord(tones));
    add([tones[answer]],1.0,.2);return out;}
   case 9:{
    const slow=variant==='slow',beat=[.96,.8,.66][q.tempo]*(slow?1.25:1);
@@ -552,7 +557,7 @@ function drillSounds(q,variant='ask',answer=q.answer){
   case 10:{
    const shell=[q.base,q.base+4,q.base+10],target=q.base+extSemis[answer],slow=variant==='slow';
    if(variant==='split'){add([target],1.0,.2);return out;}
-   add(shell,slow?.98:.92,slow?.42:.32);add(shell.concat(target),slow?1.15:1.05,.2);return out;}
+   out.push(blockChord(shell,slow?2.2:1.75,slow?.42:.32),blockChord(shell.concat(target),slow?2.6:2.2));return out;}
   case 11:{
    const beat=60/q.bpm,ratio=answer===1?q.ratio:.5,pitches=q.ctx?chord(q.base,5,0):[q.base];
    for(let j=0;j<4;j++)for(const part of [ratio,1-ratio]){const len=beat*part;add(pitches,Math.max(.08,len*.8),Math.max(.012,len*.2));}
@@ -573,7 +578,7 @@ function drillSounds(q,variant='ask',answer=q.answer){
   case 23:{
    const tones=chord(q.base,q.type,0),target=tones[q.role];
    if(variant==='root'){add([q.base],1.0,.2);return out;}
-   if(variant==='ask'||variant==='other'){add(tones,1.15,.3);return out;}
+   if(variant==='ask'||variant==='other'){out.push(blockChord(tones));return out;}
    for(const p of tones)add([p],variant==='slow'?.62:.42,variant==='slow'?.08:.04);
    add([target],1.05,.22);return out;}
  }
@@ -584,6 +589,29 @@ let previewVoice=null,previewToken=0;
 function audioContext(){
  if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();
  return ac;
+}
+// Piano voices share a stereo compressor. Short clicks bypass its attack time.
+// Only playback enters this mix, so microphone analysis always sees the raw input.
+const playbackBuses=new WeakMap();
+function playbackOutputs(ctx){
+ const cached=playbackBuses.get(ctx);
+ if(cached)return cached;
+ const mix=ctx.createDynamicsCompressor();
+ mix.threshold.value=-6;
+ mix.knee.value=3;
+ mix.ratio.value=14;
+ mix.attack.value=.001;
+ mix.release.value=.09;
+ // Leave normal samples linear and round off any transient peaks that get through.
+ const guard=ctx.createWaveShaper();
+ guard.curve=Float32Array.from({length:2049},(_,i)=>{
+  const x=i/1024-1,magnitude=Math.abs(x);
+  return magnitude<=.78?x:Math.sign(x)*(.78+.16*Math.tanh((magnitude-.78)/.16));
+ });
+ mix.connect(guard);guard.connect(ctx.destination);
+ const outputs={piano:mix,direct:guard};
+ playbackBuses.set(ctx,outputs);
+ return outputs;
 }
 function releaseVoice({node,vol}){
  const now=ac.currentTime;
@@ -634,14 +662,15 @@ function loadSample(ctx,s){
  if(!s.p)s.p=decodeSample(ctx,s).catch(e=>{s.p=null;throw e;});
  return s.p;
 }
-function pianoVoice(sample,buffer,pitch,t,duration,gain){
+const PIANO_GAIN=1.2;
+function pianoVoice(sample,buffer,pitch,t,duration,gain,release=.075){
  const node=ac.createBufferSource(),vol=ac.createGain();
  node.buffer=buffer;
  node.playbackRate.value=440*Math.pow(2,(pitch-69)/12)/sample.hz;
- const att=Math.min(.006,duration*.25),rel=Math.min(.075,duration*.4);
+ const att=Math.min(.006,duration*.25),rel=Math.min(release,duration*.4);
  vol.gain.setValueAtTime(0,t);vol.gain.linearRampToValueAtTime(gain,t+att);
  vol.gain.setValueAtTime(gain,t+duration-rel);vol.gain.linearRampToValueAtTime(0,t+duration);
- node.connect(vol);vol.connect(ac.destination);
+ node.connect(vol);vol.connect(playbackOutputs(ac).piano);
  node.start(t);node.stop(t+duration+.02);
  const rec={node,vol};
  node.onended=()=>{
@@ -659,7 +688,7 @@ async function previewKey(pitch){
   if(ctx.state!=='running')await ctx.resume();
   const sample=nearestSample(pianoSamples(),pitch);
   const buffer=await loadSample(ctx,sample);
-  if(token===previewToken)previewVoice=pianoVoice(sample,buffer,pitch,ctx.currentTime,.6,.8);
+  if(token===previewToken)previewVoice=pianoVoice(sample,buffer,pitch,ctx.currentTime,.6,PIANO_GAIN);
  }catch(e){if(token===previewToken)toast('无法试音，请再按一次琴键。');}
 }
 async function hear(events,button,onStart){
@@ -680,11 +709,11 @@ async function hear(events,button,onStart){
   keys.forEach((s,i)=>need.set(s,bufs[i]));
   let start=ac.currentTime+.035;
   if(onStart)onStart(start);
-  for(const {pitches,duration,gap} of events){
-   const gain=.8/Math.sqrt(Math.max(1,pitches.length));
+  for(const {pitches,duration,gap,release} of events){
+   const gain=PIANO_GAIN/Math.sqrt(Math.max(1,pitches.length));
    for(const pitch of pitches){
     const s=nearestSample(bank,pitch),buffer=s&&need.get(s);if(!buffer)continue;
-    playing.push(pianoVoice(s,buffer,pitch,start,duration,gain));
+    playing.push(pianoVoice(s,buffer,pitch,start,duration,gain,release));
    }
    start+=duration+gap;
   }

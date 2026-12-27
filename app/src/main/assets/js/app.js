@@ -3,7 +3,7 @@
 const app=document.getElementById('app'),overlay=document.getElementById('overlay');
 const MODULE_IDS=[0,1,2,3,4,5,6,7,8,9,10,11,13,14,15,16,17,18,19,20,21,22,23,24];
 const modules={
- 0:['音程辨别','辨音程 · 辨音高'],1:['调内音级','听音级 · 找主音'],2:['旋律听写','听音组逐格填'],3:['看谱视唱','只给起音，看谱唱'],
+ 0:['音程辨别','辨音程 · 辨音高'],1:['调内音级','听音级 · 找主音'],2:['旋律听写','听音组逐格填'],3:['看谱视唱','跟谱唱准音高'],
  4:['三和弦辨别','分辨三和弦性质'],5:['和弦转位','听最低音判转位'],6:['七和弦辨别','分清七和弦色彩'],7:['和声进行','听和弦填级数'],
  8:['导向音辨别','找和弦三音七音'],9:['爵士终止式','听终止与未解决'],10:['延伸音辨别','延伸音与变化音'],11:['摇摆节奏','辨平直与摇摆'],
  13:['音程构唱','给起音唱出音程'],14:['音阶辨别','辨大小调与调式'],15:['旋律模唱','先听后唱音组'],
@@ -19,7 +19,7 @@ const DEFAULTS={
  0:{intervals:[2,3,4,5,7,9,12],dir:3,root:-1,reference:-1,pitchMode:false},
  1:{tonic:0,rotateN:0,degrees:[1,2,3,4,5,6,7]},
  2:{tonic:0,rotateN:0,degrees:[1,2,3,4,5,6,7],length:4},
- 3:{tonic:0,rotateN:0,degrees:[1,2,3,4,5,6,7],length:4},
+ 3:{reference:-1,tonic:0,rotateN:0,degrees:[1,2,3,4,5,6,7],length:4},
  4:{types:[0,1,2,3],inversions:false,root:-1},
  5:{types:[0,1,2,3],positions:[0,1,2],root:-1},
  6:{types:[4,5,6,7,8],root:-1},
@@ -80,6 +80,7 @@ function validateCfg(id,mc){
   case 23: if(!validArr(mc.types,[0,1,2,3,4,5,6,7,8]))return '请至少选择 1 种和弦'; if(!validArr(mc.roles,[1,2,3]))return '请至少选择 1 个目标音'; break;
   case 24: if(!validArr(mc.types,[0,1,2,3])||mc.types.length<2)return '蓝调音阶至少选择 2 种音阶'; if(![0,1,2].includes(mc.dir))return '方向无效'; break;
  }
+ if(id===3&&(!Number.isInteger(mc.reference)||(![-1,-2,-3].includes(mc.reference)&&(mc.reference<RANGE_LO||mc.reference>RANGE_HI))))return '请选择参考音';
  if(MELODY.includes(id)){
   if(mc.rotateN!==0){const n=Number(mc.rotateN);if(!Number.isInteger(n)||n<1)return '主音轮换的题数请填写正整数（如 1、3、5、7）';}
   if(!(ALL.includes(mc.tonic)||mc.tonic===-1))return '主音无效';
@@ -92,13 +93,14 @@ function validateCfg(id,mc){
  return '';
 }
 const STORE='tingjie.v2',clone=o=>JSON.parse(JSON.stringify(o));
-function defaultConfig(){return {notation:0,autoNext:true,finder:{enabled:false,melody:false,extra:false},m:clone(DEFAULTS)};}
+function defaultConfig(){return {notation:0,autoNext:true,delay:1,finder:{enabled:false,melody:false,extra:false},m:clone(DEFAULTS)};}
 function loadConfig(){
  const d=defaultConfig();
  try{
   const s=JSON.parse(localStorage.getItem(STORE));
   if(s&&typeof s==='object'){
    if([0,1,2].includes(s.notation))d.notation=s.notation;
+   if(Number.isFinite(s.delay)&&s.delay>=0&&s.delay<=30)d.delay=s.delay;
    if(typeof s.autoNext==='boolean')d.autoNext=s.autoNext;
    for(const k of Object.keys(d.finder))if(typeof s.finder?.[k]==='boolean')d.finder[k]=s.finder[k];
    if(s.m)for(const id of MODULE_IDS)if(s.m[id]&&typeof s.m[id]==='object')Object.assign(d.m[id],s.m[id]);
@@ -112,7 +114,7 @@ function loadConfig(){
 }
 let config=loadConfig();
 function saveConfig(){try{localStorage.setItem(STORE,JSON.stringify(config));}catch(e){}}
-let session=null,draft=null,draftId=null,toastTimer=null,autoTimer=null,backTop=0,pendingApply=null,activeTool=null;
+let session=null,draft=null,draftId=null,toastTimer=null,autoTimer=null,backTop=0,originalScope=null,activeTool=null;
 function toast(msg){const area=document.getElementById('toast');area.textContent=msg;area.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>area.style.display='none',Math.min(6500,Math.max(2600,msg.length*90)));}
 function setView(html,top=true){app.innerHTML=html;if(top)window.scrollTo(0,0);}
 function btn(a,label,c='',attr=''){return `<button type="button" data-act="${a}" class="${c}" ${attr}>${label}</button>`;}
@@ -154,13 +156,15 @@ function home(){
  return `<header class="between header"><div class="logo row">${brand()}听阶<small>视唱练耳</small></div>
  </header>
  ${toolStrip()}
- ${GROUPS.map(([name,ids])=>`<section class="group"><div class="ghead"><h2>${name}</h2></div><div class="grid2">${ids.map((id,i)=>`<button type="button" class="mcard" data-act="start:${id}"><span class="mi tones${i%4}">${ic(ICONS[id],19)}</span><span class="mt"><strong>${modules[id][0]}</strong><small>${modules[id][1]}</small></span></button>`).join('')}</div></section>`).join('')}`;
+ <div class="catalog">${GROUPS.map(([name,ids])=>`<section class="group"><div class="ghead"><h2>${name}</h2></div><div class="grid2">${ids.map((id,i)=>`<button type="button" class="mcard" data-act="start:${id}"><span class="mi tones${i%4}">${ic(ICONS[id],19)}</span><span class="mt"><strong>${modules[id][0]}</strong><small>${modules[id][1]}</small></span></button>`).join('')}</div></section>`).join('')}</div>`;
 }
-function menu(top=true){overlay.innerHTML='';document.body.classList.remove('modal');setView(home(),top);}
+function menu(top=true){document.title='听阶 · 视唱练耳';app.className='home-page';overlay.innerHTML='';document.body.classList.remove('modal');setView(home(),top);}
 function openTool(id){
  if(activeTool||session||draft||!toolList.some(t=>t.id===id))return;
  hush();backTop=window.scrollY;
+ app.className='';
  history.pushState({tool:id},'');
+ if(id==='piano')document.title='听阶 · 随身钢琴';
  if(id==='metronome'){
   app.classList.add('tool-page');
   setView('<div id="metronome"></div>');
@@ -172,8 +176,9 @@ function openTool(id){
 }
 function openSettings(){
  if(!session)return;
+ stopVoice();
  hush();
- draft=clone(config);draftId=session.id;pendingApply=null;
+ draft=clone(config);draftId=session.id;originalScope=clone(config.m[draftId]);
  history.pushState({sheet:true},'');
  document.body.classList.add('modal');sheet();
 }
@@ -181,18 +186,50 @@ function sheet(){
  const prev=overlay.querySelector('.sheet'),y=prev?prev.scrollTop:0;
  overlay.innerHTML=moduleSheet(draftId);
  const cur=overlay.querySelector('.sheet');if(cur)cur.scrollTop=y;
+ if(prev)syncSettings();
 }
-function hideSheet(ap=null){
+// Keep incomplete edits in the sheet. Only persist values that can generate a question.
+function syncSettings(){
+ const id=draftId,mc=draft.m[id],delay=Number(draft.delay);
+ const invalidDelay=draft.autoNext&&(draft.delay===''||!Number.isFinite(delay)||delay<0||delay>30);
+ const scopeError=validateCfg(id,mc);
+ const message=scopeError||(invalidDelay?'请输入 0 到 30 之间的秒数':'');
+ overlay.querySelector('.settings-error').textContent=message;
+ if(!scopeError){
+  const valid=clone(mc);
+  if(MELODY.includes(id))valid.rotateN=Number(valid.rotateN);
+  config.m[id]=valid;
+ }
+ config.notation=draft.notation;
+ config.autoNext=draft.autoNext;
+ if(draft.autoNext&&!invalidDelay)config.delay=Math.round(delay*10)/10;
+ saveConfig();
+}
+function hideSheet(){
  clearTimeout(toastTimer);
  document.getElementById('toast').style.display='none';
- overlay.innerHTML='';document.body.classList.remove('modal');draft=null;draftId=null;
+ const invalid=overlay.querySelector('.settings-error')?.textContent;
+ const id=draftId,before=originalScope,after=config.m[id];
+ overlay.innerHTML='';document.body.classList.remove('modal');draft=null;draftId=null;originalScope=null;
  if(session){
-  if(ap&&ap.scopeChanged)applyAndRegenerate(ap.tonicChanged);
-  else{render(false);resumeAuto();}
+  const newCue=id===3&&before.reference!==after.reference;
+  if(newCue)before.reference=after.reference;
+  if(!eq(before,after))applyAndRegenerate(MELODY.includes(id)&&(before.tonic!==after.tonic||before.rotateN!==after.rotateN));
+  else{
+   if(newCue)session.q.reference=after.reference;
+   render(false);
+   if(newCue)autoPlay();else resumeAuto();
+  }
  }else menu(false);
+ if(invalid)toast('未完成的设置已沿用上一次有效值。');
 }
 function autoNextRow(){
- return `<h3>答对后</h3><div class="opts"><button type="button" class="${draft.autoNext?'on':''}" data-act="gset" data-k="autoNext" data-v="1">正确提示后自动下一题</button><button type="button" class="${!draft.autoNext?'on':''}" data-act="gset" data-k="autoNext" data-v="0">停在本题，由我点下一题</button></div><p class="note">自动换题对所有练习生效。答错时会停在当前题，方便核对。</p>`;
+ if(session&&subjective(session.q))return '';
+ return `<h3>答对后</h3><div class="opts">
+ ${chip('gset','自动下一题',draft.autoNext,'data-k="autoNext" data-v="1"')}
+ ${chip('gset','手动下一题',!draft.autoNext,'data-k="autoNext" data-v="0"')}
+ ${draft.autoNext?`<label class="rotlab">等待 <input type="number" class="numIn" id="next-delay" aria-label="自动换题等待秒数" min="0" max="30" step="0.1" inputmode="decimal" value="${draft.delay}"> 秒</label>`:''}
+ </div><p class="note">适用于全部判分练习。答错后停在本题。${draft.autoNext?'可设 0 到 30 秒。':''}</p>`;
 }
 function chip(act,label,on,attrs=''){return `<button type="button" class="${on?'on':''}" data-act="${act}" ${attrs} aria-pressed="${on}">${label}</button>`;}
 function togChip(id,key,v,label,on){return chip('tog',label,on,`data-id="${id}" data-key="${key}" data-val="${v}"`);}
@@ -230,7 +267,7 @@ function rangeRow(id,mc){
  return `<h3>音域（最低音 / 最高音）</h3>
  <div class="rng2"><label><small>最低音</small><select class="sel" data-rng="lo" data-id="${id}" aria-label="最低音">${midiOptions(lo)}</select></label><label><small>最高音</small><select class="sel" data-rng="hi" data-id="${id}" aria-label="最高音">${midiOptions(hi)}</select></label></div>
  <div class="opts" style="margin-top:8px">${RANGE_PRESETS.map(([n,a,b])=>chip('rngpre',n,lo===a&&hi===b,`data-id="${id}" data-lo="${a}" data-hi="${b}"`)).join('')}</div>
- <p class="note"${bad?' style="color:var(--red)"':''}>${bad?'最高音必须高于最低音，请先调整音域。':'中央 C 为 C4，所有播放均在所选音域内。'}</p>`;
+ <p class="note"${bad?' style="color:var(--red)"':''}>${bad?'最高音必须高于最低音，请先调整音域。':'中央 C 为 C4。'+(id===3?'此音域用于谱面，参考音可另选。':'所有播放均在所选音域内。')}</p>`;
 }
 function sec(title,body,note=''){return `<h3>${title}</h3><div class="opts">${body}</div>${note?`<p class="note">${note}</p>`:''}`;}
 function dualChip(act,top,bottom,on,attrs=''){return `<button type="button" class="dual ${on?'on':''}" data-act="${act}" ${attrs} aria-pressed="${on}"><b>${top}</b><small>${bottom}</small></button>`;}
@@ -239,7 +276,7 @@ function moduleSheet(id){
  if(session?.q.findTonic)return `<section class="sheet" role="dialog" aria-modal="true" aria-label="寻找主音设置">
  <div class="between"><h2>寻找主音</h2>${circle('dismiss','close','关闭')}</div>
  <p class="note">每题随机选择主音。和声与旋律使用 C3–C6，试音键盘可跨八度作答。切换材料会保留本题的主音。</p>
- ${autoNextRow()}<div class="foot">${btn('gapply','保存设置','big')}</div></section>`;
+ ${autoNextRow()}<div class="settings-error" role="status"></div></section>`;
  let body='';
  switch(id){
   case 0: case 13:{
@@ -251,7 +288,7 @@ function moduleSheet(id){
    break;}
   case 1: case 2: case 3: case 15:{
    const lenRow=[2,3,15].includes(id)?sec('音组长度（音数）',[3,4,5,6,7,8].map(n=>cfgChip(id,'length',n,n+' 音',mc.length===n)).join('')):'';
-   body=presetRow(id,mc)
+   body=(id===3?'<h3>视唱参考音</h3>'+sightSelect(mc.reference,'sel'):'')+presetRow(id,mc)
     +sec('可用音级（可多选）',[1,2,3,4,5,6,7].map(d=>togChip(id,'degrees',d,`${d} ${degreeNames[d-1]}`,mc.degrees.includes(d))).join(''),'至少保留 1 个音级。只选一个时该音级会重复出现。')
     +lenRow
     +rootSelect(id,'主音','tonic',mc.tonic)
@@ -305,7 +342,10 @@ function moduleSheet(id){
     +rootSelect(id,'主音','root',mc.root);
    break;}
   case 16: case 17: case 18: case 19:{
-   body=sec('节奏型池（可多选）',rhythmCells.map((c,i)=>togChip(id,'cells',i,`${c[0]}·${c[1]}`,mc.cells.includes(i))).join(''),id===18?'找错只在所选节奏型池内出题，至少选 2 种。':'只从所选节奏型中出题，至少保留 1 种。')
+   const choices=id===19
+    ?rhythmPalette(rhythmCells.map((_,i)=>i),i=>chip('tog',rhythmIcon(i),mc.cells.includes(i),`data-id="19" data-key="cells" data-val="${i}" aria-label="${rhythmLabels[i]}"`))
+    :rhythmCells.map((c,i)=>togChip(id,'cells',i,`${c[0]}·${c[1]}`,mc.cells.includes(i))).join('');
+   body=sec('节奏型池（可多选）',choices,id===18?'找错只在所选节奏型池内出题，至少选 2 种。':'只从所选节奏型中出题，至少保留 1 种。')
     +sec('速度（BPM）',BPM_OPTS.map(b=>cfgChip(id,'bpm',b,b,mc.bpm===b)).join(''));
    break;}
   case 20:{
@@ -325,20 +365,20 @@ function moduleSheet(id){
    break;}
   case 23:{
    body=sec('和弦类型（可多选）',jazzChords.map((c,i)=>dualChip('tog',c.sym,c.cn,mc.types.includes(i),`data-id="${id}" data-key="types" data-val="${i}"`)).join(''),'至少选 1 种和弦。')
-    +sec('目标音（可多选）',['三音','五音','七音'].map((l,i)=>togChip(id,'roles',i+1,l,mc.roles.includes(i+1))).join(''),'每题唱出所选和弦的一个目标音，核对时先弹分解和弦再弹目标音，由你自评。')
+    +sec('目标音（可多选）',['三音','五音','七音'].map((l,i)=>togChip(id,'roles',i+1,l,mc.roles.includes(i+1))).join(''),'听和弦后唱出目标音，按「播放正确答案」可听分解和弦与目标音。')
     +rootSelect(id,'根音','root',mc.root);
    break;}
  }
  return `<section class="sheet" role="dialog" aria-modal="true" aria-label="${modules[id][0]}范围设置">
  <div class="between"><h2>${modules[id][0]} · 范围设置</h2>${circle('dismiss','close','关闭')}</div>
- <p class="note" style="margin-top:4px">练习范围按项目保存，保存后立即生效。</p>
- ${body}
- ${rangeRow(id,mc)}
+ <div class="sheet-columns"><div>${body}</div><div>${rangeRow(id,mc)}
  ${[2,3,15].includes(id)?sec('旋律谱面',displays.map((name,i)=>chip('gset',name,draft.notation===i,'data-k="notation" data-v="'+i+'"')).join('')):''}
- ${autoNextRow()}
- <div class="foot">${btn('reset:'+id,'恢复默认','pale')}${btn('apply','保存并应用','big')}</div></section>`;
+ ${autoNextRow()}</div></div>
+ ${btn('reset:'+id,'恢复默认','text reset-scope')}
+ <div class="settings-error" role="status"></div></section>`;
 }
 function startModule(id){
+ app.className="practice-page";
  hush();backTop=window.scrollY;
  history.pushState({train:true},'');
  const mc=config.m[id];
@@ -365,7 +405,7 @@ function nextQuestion(play=true){
   q=newTask(id,k,mc);
  }
  q.uid=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
- s.q=q;s.done=false;s.ok=false;s.assess=false;s.detail='';s.plays=0;s.seen=false;s.undo=[];s.cursor=0;
+ s.q=q;s.done=false;s.ok=false;s.revealed=false;s.detail='';s.plays=0;s.seen=false;s.undo=[];s.cursor=0;
  s.choice=isSeq(q)?q.answer.map(()=>null):null;
  render();
  if(play)autoPlay();
@@ -379,32 +419,59 @@ function autoPlay(){
   hear(ev,btn).then(ok=>{if(ok&&session===s&&s.q===q&&!s.done){s.seen=true;s.plays++;}});
   return;
  }
- const v=(id===3||id===13)?'first':'ask',b=document.querySelector('.exercise .player');
+ if(id===3&&q.reference===-3){s.seen=true;return;}
+ const v=(id===3||id===13)?'first':'ask',b=app.querySelector('.exercise .player,.exercise .cue-play');
  if(b)playFor(v,b);
 }
 async function playFor(v,b){
  const s=session;if(!s)return;
  const q=s.q,ans=v==='other'?s.choice:q.answer;
  const events=drillSounds(q,v,ans);if(!events.length)return;
- const ok=await hear(events,b);
+ if(subjective(q)){
+  if(v==='correct'&&q.id===15&&!s.revealed){
+   s.revealed=true;app.querySelector('.recall-score').innerHTML=score(q);
+  }
+  if(v!=='correct')voiceMonitor?.reset();
+ }
+ const ok=await hear(events,b,v==='correct'&&subjective(q)?start=>voiceMonitor?.compare(start,events):null);
  if(ok&&session===s&&q===s.q&&!s.done){s.seen=true;if(['ask','slowAsk','first','correct'].includes(v))s.plays++;}
 }
 function render(top=true){
  const s=session,q=s.q,id=q.id,mc=config.m[id];
  const acc=s.answered?Math.round(100*s.correct/s.answered)+'%':'—';
- const stat=subjective(q)?`自评通过率 ${acc} · ${s.correct}/${s.answered}`:`正确率 ${acc} · ${s.correct}/${s.answered}`;
+ const stat=subjective(q)?`第 ${s.answered+1} 题`:`正确率 ${acc} · ${s.correct}/${s.answered}`;
+ app.className='practice-page'+(subjective(q)?' singing-page':'')+(s.done?' review-page':'');
  const bar=`<div class="between bar">${circle('leave','back','返回练习列表')}<h2>${modules[id][0]}</h2>${circle('settings','sliders',q.findTonic?'寻找主音设置':'本项目范围设置')}</div>`;
  const modes=id===0?switcher('interval-mode',['辨音程','辨音高'],q.pitchMode,'答题方式'):
   id===1?switcher('degree-mode',['听辨音级','寻找主音'],q.findTonic,'练习方式'):'';
  if(q.findTonic){
-  setView(bar+modes+finderView(s,stat),top);
+  setView(bar+'<div class="practice-meta">'+modes+finderView(s,stat),top);splitExercise();
   return;
  }
  const tbadge=MELODY.includes(id)?`<span class="badge">当前主音 ${names[q.k]}${mc.rotateN>0?' · 每 '+mc.rotateN+' 题换':''}</span>`:'';
- setView(`${bar}${modes}
+ setView(`${bar}<div class="practice-meta">${modes}
  <div class="statbar"><span class="stats">${stat}</span>${tbadge}<span class="tagv">${q.tag}</span></div>
  <button type="button" class="scope" data-act="settings">${ic('sliders',14)}<span>${scopeText(id,mc)}</span>${ic('next',13)}</button>
- <section class="exercise${isSeq(q)?' sequence':''}" data-module="${id}">${s.done?result(q):ask(q)}</section>`,top);
+ </div><section class="exercise${isSeq(q)?' sequence':''}" data-module="${id}">${s.done?result(q):ask(q)}</section>`,top);
+ if(subjective(q))mountVoice(q);
+ else splitExercise();
+}
+function splitExercise(){
+ const area=app.querySelector('.pitch-task')||app.querySelector('.exercise');
+ const split=(session.done&&area.querySelector(':scope > .comparison,:scope > .rh-board'))||area.querySelector(':scope > .piano-keys,:scope > #answers,:scope > .rh-panel,:scope > .tip,:scope > .score,:scope > .comparison,:scope > .swing-board');
+ if(!split)return;
+ const question=document.createElement('div'),response=document.createElement('div');
+ question.className='prompt';response.className='response';
+ while(area.firstChild&&area.firstChild!==split)question.append(area.firstChild);
+ while(area.firstChild)response.append(area.firstChild);
+ area.append(question,response);
+ if(session.done&&question.querySelector('.result')){
+  area.classList.add('graded');
+  const actions=response.querySelector('.dock');
+  if(actions)area.append(actions);
+  const notice=response.querySelector('.pending-next');
+  if(notice)question.querySelector('.result').append(notice);
+ }
 }
 function switcher(action,labels,second,title){
  return `<div class="tabs mode-switch" role="group" aria-label="${title}">${labels.map((label,i)=>{
@@ -455,7 +522,7 @@ function finderView(s,stat){
  return `<div class="statbar"><span class="stats">${stat}</span><span class="tagv">第 ${s.tonicNumber} 题</span></div>
  <div class="row finder-controls">${switcher('material',['和声','旋律'],q.melody,'定调材料')}
  ${btn('noise','<i aria-hidden="true"></i>插入干扰音','pale','aria-pressed="'+q.extra+'"')}</div>
- <section class="exercise finder">${player('ask',(q.melody?'听旋律':'听和声')+(q.extra?' + 干扰音':''))}
+ </div><section class="exercise finder">${player('ask',(q.melody?'听旋律':'听和声')+(q.extra?' + 干扰音':''))}
  <div class="piano-status" role="status"><strong>${title}</strong><small>${hint}</small></div>
  ${pianoKeyboard(s)}
  ${dock(check+btn('tonic-next','下一题'+ic('arrow'),s.done?'big':'pale'))}</section>`;
@@ -511,24 +578,28 @@ function toolsFor(q,after=false){
 function cellName(q,x){
  if(x==null)return '·';
  if(q.id===7)return func[x];
- if(q.id===19)return q.opts[q.indices.indexOf(x)];
+ if(q.id===19)return rhythmLabels[x];
  return x;
+}
+function cellContent(q,x){
+ return q.id===19&&x!=null?rhythmIcon(x):cellName(q,x);
 }
 function chordLabel(k,d){return keySpell(k,d)+['','m','m','','','m','dim'][d];}
 function options(q){
  const s=session,seq=isSeq(q);
  const cells=seq?`<div class="between slot-head"><span class="label">点格子可修改</span>${btn('erase',ic('erase',17)+' 撤回','text')}</div>
- <div class="slots" style="grid-template-columns:repeat(${q.answer.length>5?4:q.answer.length},1fr)">${s.choice.map((x,i)=>btn('cursor:'+i,cellName(q,x),'slot '+(x!=null?'full ':'')+(s.cursor===i?'selected':''),'aria-label="第'+(i+1)+'格 '+(x==null?'空':cellName(q,x))+'"')).join('')}</div>`:'';
- const cls=(q.id===1||q.id===2)?' notes':(q.opts.length>4&&![19,21].includes(q.id)?' dense':'');
+ <div class="slots" style="grid-template-columns:repeat(${q.answer.length>5?4:q.answer.length},1fr)">${s.choice.map((x,i)=>btn('cursor:'+i,cellContent(q,x),'slot '+(x!=null?'full ':'')+(s.cursor===i?'selected':''),'aria-label="第'+(i+1)+'格 '+(x==null?'空':cellName(q,x))+'"')).join('')}</div>`:'';
+ if(q.id===19){
+  const choices=rhythmPalette(q.indices,v=>btn('choose:'+v,rhythmIcon(v),'',`aria-label="${rhythmLabels[v]}"`));
+  return cells+`<div class="options">${choices}</div>`;
+ }
+ const cls=(q.id===1||q.id===2)?' notes':(q.opts.length>4&&q.id!==21?' dense':'');
  return cells+`<div class="options${cls}">${q.opts.map((x,i)=>{
   const v=q.indices[i],active=!seq&&s.choice===v;
   return btn('choose:'+v,x+(q.subs&&q.subs[i]?'<small>'+q.subs[i]+'</small>':''),active?'selected':'','aria-pressed="'+active+'"');
  }).join('')}</div>`;
 }
 function dock(content){return '<div class="dock">'+content+'</div>';}
-function manualHint(id){
- return id===13?'听起音，在心里找准目标音程再开口唱。':id===3?'只给起音。看谱唱完整组，唱完再听钢琴核对。':id===15?'先听完整音组，凭记忆模唱，再听钢琴核对。':'先听和弦，在心里找到目标和弦音再开口唱。';
-}
 function askLabel(id){
  return id===17?'播放题目节奏':id===18?'播放听到的节奏':id===19?'播放四拍节奏':id===22?'播放摇摆节奏':id===7||id===21?'播放进行':id===9?'播放终止式':'播放题目';
 }
@@ -536,30 +607,19 @@ function ask(q){
  const id=q.id,s=session,manual=subjective(q);
  if(q.pitchMode)return pitchView(s);
  let html=`<h1>${q.title}</h1><p class="helper">${q.hint}</p>`;
- if(manual){
-  if(id===3)html+=score(q);
-  if(s.assess){
-   if(id===15)html+=score(q);
-   html+=player('correct',id===23?'听分解和弦与目标音':'听钢琴核对');
-   html+=`<p class="hint">${ic('info',16)}${id===23?'先听分解和弦再听目标音，对照自己刚才唱的音高。':'对照音高和节拍，自评本次表现，不需要录音。'}</p>`;
-   return html+dock(btn('judge:0','待巩固','pale')+btn('judge:1',ic('check')+'唱准了','big'))+'</section>';
-  }
-  html+=player(id===3||id===13?'first':'ask',id===3||id===13?'听起音':id===15?'播放音组':'听和弦');
-  html+=`<p class="hint">${ic('info',16)}${manualHint(id)}</p>`;
-  return html+dock(btn('assess','唱完了，听钢琴核对','big'))+'</section>';
- }
+ if(manual)return singingView(q,s);
  if(id===16||id===18)html+=rhythmBoard(q,false);
  if(id!==16)html+='<div class="audio-strip">'+player('ask',askLabel(id))+toolsFor(q)+'</div>';
- if(tap(q))return html+tappingPanel(q)+'</section>';
+ if(tap(q))return html+tappingPanel(q);
  html+='<div id="answers">'+options(q)+'</div>';
  if(id===7)html+='<p class="hint">'+ic('bulb',16)+'I、IV、V 是大三和弦，ii、iii、vi 是小三和弦，vii° 是减三和弦。</p>';
  if(isSeq(q))html+=dock(btn('submit','提交答案','big',s.choice.every(x=>x!==null)?'':'disabled'));
- return html+'</section>';
+ return html;
 }
 function compare(q){
  const s=session,n=q.answer.length;
- const rows=[['我的',s.choice],['正确',q.answer]].map(([t,v],i)=>`<div class="compare${n>=5?' many':''}" style="--n:${n}"><span>${t}</span>${v.map((item,j)=>btn('solo:'+i+':'+j,cellName(q,item)+(q.id===7?'<small>'+chordLabel(q.k,item)+(q.mixInv?'·'+['原','一转','二转'][q.invs[j]]:'')+'</small>':''),!i&&item!==q.answer[j]?'miss':'','aria-label="听'+t+'的第'+(j+1)+'格，'+cellName(q,item)+'"')).join('')}</div>`).join('');
- return '<div style="margin:5px 0 13px"><small class="row">'+ic('listen',14)+'点任意格子单独听那一格</small>'+rows+'</div>';
+ const rows=[['我的',s.choice],['正确',q.answer]].map(([t,v],i)=>`<div class="compare${n>=5?' many':''}" style="--n:${n}"><span>${t}</span>${v.map((item,j)=>btn('solo:'+i+':'+j,cellContent(q,item)+(q.id===7?'<small>'+chordLabel(q.k,item)+(q.mixInv?'·'+['原','一转','二转'][q.invs[j]]:'')+'</small>':''),!i&&item!==q.answer[j]?'miss':'','aria-label="听'+t+'的第'+(j+1)+'格，'+cellName(q,item)+'"')).join('')}</div>`).join('');
+ return '<div class="comparison" style="margin:5px 0 13px"><small class="row">'+ic('listen',14)+'点任意格子单独听那一格</small>'+rows+'</div>';
 }
 function soloListen(q,correct,index,b){
  const ans=correct?q.answer:session.choice,v=ans&&ans[index];
@@ -567,31 +627,30 @@ function soloListen(q,correct,index,b){
  let events;
  if(q.id===19)events=rhythmSounds(q,'correct',[v]);
  else if(q.id===2)events=[{pitches:[q.base+diatonic[v-1]],duration:.72,gap:.16}];
- else if(q.id===7){const inv=(q.invs&&q.invs[index])||0,shape=DEG_SHAPE[v],b2=nearestBase((q.k+diatonic[v])%12,chordOffsets(shape,inv),q.lo,q.hi,q.tb+diatonic[v]);if(b2==null)return;events=[{pitches:chord(b2,shape,inv),duration:.9,gap:.2}];}
+ else if(q.id===7){const inv=(q.invs&&q.invs[index])||0,shape=DEG_SHAPE[v],b2=nearestBase((q.k+diatonic[v])%12,chordOffsets(shape,inv),q.lo,q.hi,q.tb+diatonic[v]);if(b2==null)return;events=[blockChord(chord(b2,shape,inv))];}
  else return;
  hear(events,b);
 }
 function result(q){
- const s=session,manual=subjective(q),seq=isSeq(q),hit=s.ok,id=q.id;
+ const s=session,seq=isSeq(q),hit=s.ok,id=q.id;
  if(q.pitchMode)return pitchView(s);
- let title=hit?(manual?'自评唱准':'答对了'):(manual?'这次待巩固':tap(q)?'再练一次节奏':'再听听差别');
+ let title=hit?'答对了':(tap(q)?'再练一次节奏':'再听听差别');
  let details='';
- if(!manual&&!tap(q)){
-  if(seq){const count=s.choice.filter((x,i)=>q.answer[i]===x).length;details='答对 '+count+' / '+q.answer.length+' 格<br>正确答案　'+answerName(q,q.answer);}
+ if(!tap(q)){
+  if(seq){const count=s.choice.filter((x,i)=>q.answer[i]===x).length;details='答对 '+count+' / '+q.answer.length+' 格'+(id===19?'':'<br>正确答案　'+answerName(q,q.answer));}
   else details='正确答案　'+answerName(q,q.answer)+(hit?'':'<br>你的选择　'+answerName(q,s.choice));
- }else if(tap(q))details=s.detail;
- else details=hit?'本次为自评，已计入自评通过率。':'本次为自评，已计入自评通过率。听一遍示范，再想想音高或节拍差在哪里。';
+ }else details=s.detail;
  if(id===4&&q.mixInv)details+='<br>实际转位　'+invFull(q.inv)+'（'+INV_BASS[q.inv]+'在最低处）';
  if(id===7&&q.mixInv)details+='<br>实际排列　'+q.invs.map((v,j)=>func[q.answer[j]]+' '+invFull(v)).join('、');
- if(id===23)details+='<br>目标音　'+spellChordTone(q.k,q.type,q.role)+'（'+['','三音','五音','七音'][q.role]+'）';
+
  const wrong=seq?s.choice.map((x,i)=>x!==q.answer[i]?i:-1).filter(i=>i>=0):[];
- const scoreBlock=[2,3,15].includes(id)?score(q,wrong):[16,17,18,19].includes(id)?rhythmBoard(q,true):id===22?swingBoard(q):'';
+ const scoreBlock=id===2?score(q,wrong):[16,17,18].includes(id)?rhythmBoard(q,true):id===22?swingBoard(q):'';
  const pending=hit&&config.autoNext;
  return `<div class="result ${hit?'':'bad'}" role="status"><h2>${ic(hit?'check':'again',23)}${title}</h2><p>${details}</p></div>
- <div class="audio-strip">${player('correct',manual?'再听示范':tap(q)?'再听目标节奏':seq?'听答案':'听正确答案')}${toolsFor(q,true)}</div>
+ <div class="audio-strip">${player('correct',tap(q)?'再听目标节奏':seq?'听答案':'听正确答案')}${toolsFor(q,true)}</div>
  ${seq?compare(q):''}${scoreBlock}
- <div class="card tip"><h3 class="row">${ic('bulb',19)}听辨要点</h3><p>${q.info}</p></div>
- ${pending?'<p class="muted center" style="margin:10px 0 0">答对了，马上进入下一题…</p>':''}
+ ${seq||scoreBlock?`<details class="card tip"><summary>听辨要点</summary><p>${q.info}</p></details>`:`<div class="card tip"><h3 class="row">${ic('bulb',19)}听辨要点</h3><p>${q.info}</p></div>`}
+ ${pending?'<p class="pending-next">'+config.delay+' 秒后进入下一题</p>':''}
  ${dock(btn('advance','下一题'+ic('arrow'),'big'))}`;
 }
 function grade(ok,detail=''){
@@ -601,9 +660,7 @@ function grade(ok,detail=''){
  s.ok=ok;s.done=true;s.detail=detail;s.answered++;if(ok)s.correct++;
  if(!q.findTonic)s.cycleCount++;
  render();
- if(ok&&config.autoNext){
-  autoTimer=setTimeout(()=>{autoTimer=null;if(session===s&&s.done&&s.ok&&s.q===q)advance();},1000);
- }
+ resumeAuto();
 }
 function advance(){
  const s=session;if(!s||!s.done)return;
@@ -648,7 +705,7 @@ function applyAndRegenerate(tonicChanged){
 function resumeAuto(){
  const s=session;if(!s||!s.done||!s.ok||!config.autoNext)return;
  clearTimeout(autoTimer);const q=s.q;
- autoTimer=setTimeout(()=>{autoTimer=null;if(session===s&&s.done&&s.ok&&s.q===q)advance();},1000);
+ autoTimer=setTimeout(()=>{autoTimer=null;if(session===s&&s.done&&s.ok&&s.q===q)advance();},config.delay*1000);
 }
 window.addEventListener('popstate',()=>{
  if(activeTool){
@@ -656,14 +713,28 @@ window.addEventListener('popstate',()=>{
   activeTool.destroy();activeTool=null;app.classList.remove('tool-page');
   menu();window.scrollTo(0,backTop);return;
  }
- if(draft){const ap=pendingApply;pendingApply=null;hideSheet(ap);return;}
- if(session){hush();session=null;menu();window.scrollTo(0,backTop);}
+ if(draft){hideSheet();return;}
+ if(session){stopVoice();hush();session=null;menu();window.scrollTo(0,backTop);}
 });
-function pausePage(){activeTool?.suspend?.();hush();}
+function pausePage(){stopVoice();activeTool?.suspend?.();hush();}
+function resumePage(){
+ if(document.hidden||draft)return;
+ if(activeTool){activeTool.resume?.();return;}
+ if(!session)return;
+ if(subjective(session.q)&&!voiceMonitor)mountVoice(session.q);
+ else resumeAuto();
+}
 window.addEventListener('pagehide',pausePage);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePage();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePage();else resumePage();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(session||draft||activeTool?.suspend))history.back();});
+app.addEventListener('change',e=>{
+ if(!e.target.matches('[data-sight]')||session?.id!==3)return;
+ const q=session.q;
+ q.reference=config.m[3].reference=Number(e.target.value);saveConfig();
+ hush();render(false);autoPlay();
+});
 overlay.addEventListener('change',e=>{
+ if(e.target.matches('[data-sight]')&&draft){draft.m[3].reference=Number(e.target.value);syncSettings();return;}
  if(!draft)return;
  const r=e.target.closest('select[data-rng]');
  if(r){draft.m[+r.dataset.id][r.dataset.rng]=Number(r.value);sheet();return;}
@@ -673,10 +744,12 @@ overlay.addEventListener('change',e=>{
   mc.reference=value>=RANGE_LO?value:-1;
   mc.root=value>=RANGE_LO?-1:value;
  }else mc[t.dataset.sel]=value;
+ syncSettings();
 });
 overlay.addEventListener('input',e=>{
+ if(draft&&e.target.id==='next-delay'){draft.delay=e.target.value;syncSettings();return;}
  const t=e.target.closest('input[data-num]');if(!t||!draft)return;
- draft.m[+t.dataset.id][t.dataset.num]=t.value;
+ draft.m[+t.dataset.id][t.dataset.num]=t.value;syncSettings();
 });
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-act]');
@@ -714,12 +787,10 @@ document.addEventListener('click',e=>{
   case 'leave': case 'dismiss': history.back(); break;
   case 'notation': if(s){config.notation=(config.notation+1)%3;saveConfig();render(false);} break;
   case 'hear': if(s)playFor(a,b); break;
-  case 'assess': if(s&&!s.done&&!s.assess){
-   if(!s.seen){toast('先听一遍题目再核对。');break;}
-   hush();s.assess=true;render(false);
-   playFor('correct',document.querySelector('.exercise .player'));
-  }break;
-  case 'judge': if(s&&!s.done&&s.assess)grade(n===1); break;
+  case 'retry-mic': if(s&&subjective(s.q))mountVoice(s.q); break;
+  case 'sing-next':
+   if(s&&subjective(s.q)){hush();s.answered++;s.cycleCount++;nextQuestion();}
+   break;
   case 'pitch-preview':
    if(s?.q.pitchMode){clearTimeout(autoTimer);autoTimer=null;previewKey(n);}
    break;
@@ -747,18 +818,6 @@ document.addEventListener('click',e=>{
    sheet();break;}
   case 'reset': {const id=+a;draft.m[id]=clone(DEFAULTS[id]);sheet();break;}
   case 'gset': draft[ds.k]=ds.k==='notation'?Number(ds.v):ds.v==='1';sheet();break;
-  case 'gapply': case 'apply': {
-   if(act==='apply'){
-    const id=draftId,mc=draft.m[id],err=validateCfg(id,mc);
-    if(err){toast(err);break;}
-    if(MELODY.includes(id))mc.rotateN=mc.rotateN===0?0:Number(mc.rotateN);
-    const before=config.m[id];
-    pendingApply={scopeChanged:!eq(before,mc),tonicChanged:MELODY.includes(id)&&(before.tonic!==mc.tonic||before.rotateN!==mc.rotateN)};
-    config=clone(draft);saveConfig();
-   }else{
-    config=clone(draft);saveConfig();pendingApply={scopeChanged:false,tonicChanged:false};
-   }
-   history.back();break;}
  }
 });
 if('scrollRestoration' in history)history.scrollRestoration='manual';
