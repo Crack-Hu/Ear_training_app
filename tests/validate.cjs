@@ -3,7 +3,7 @@ const assets=__dirname+'/../app/src/main/assets/';
 const ROOT=assets+'js/';
 const page=fs.readFileSync(assets+'index.html','utf8');
 const files=Array.from(page.matchAll(/<(?:script|link) [^>]*?(?:src|href)="([^"]+)"/g),m=>m[1]);
-assert.deepEqual(files,['styles.css','audio/piano.js','js/score.js','js/icons.js','js/engine.js','js/rhythm.js','js/metronome.js','js/instruments.js','js/singing.js','js/app.js']);
+assert.deepEqual(files,['styles.css','audio/piano.js','js/score.js','js/icons.js','js/engine.js','js/rhythm.js','js/metronome.js','js/instruments.js','js/review.js','js/singing.js','js/app.js']);
 for(const file of files)assert.ok(fs.existsSync(assets+file),file);
 const bank=vm.runInNewContext(fs.readFileSync(assets+'audio/piano.js','utf8')+'\npianoBank');
 assert.equal(bank.length,21);
@@ -18,7 +18,7 @@ bank.forEach(({key,b64,hz},index)=>{
  assert(bytes.readUInt32BE(22)>44100*3);
  assert(Math.abs(69+12*Math.log2(hz/440)-key)<.5);
 });
-const js=['score','icons','engine','rhythm','metronome','instruments','singing','app'].map(file=>fs.readFileSync(ROOT+file+'.js','utf8')).join('\n');
+const js=['score','icons','engine','rhythm','metronome','instruments','review','singing','app'].map(file=>fs.readFileSync(ROOT+file+'.js','utf8')).join('\n');
 assert.doesNotMatch(page+js,/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|eval)\s*\(|<iframe|https:\/\//);
 const noop=()=>{};
 const el={innerHTML:'',addEventListener:noop,querySelector:noop};
@@ -231,6 +231,25 @@ function run(){
     }
     if(id===14||id===24)assert.equal(p.at(-1)-p[0],q.dir===1?-12:12);
     if([16,17,18,19,22].includes(id))assert(p.every(x=>x===p[0]));
+    if(hasReviewPiano(q)&&q.indices.length>1){
+     const other=x=>q.indices.find(v=>v!==x);
+     const choice=isSeq(q)?ans.map(other):other(ans);
+     const frames=reviewFrames(q,choice);
+     const [first,last]=reviewRange(frames);
+     assert(first>=RANGE_LO&&last<=RANGE_HI&&!isBlackKey(first)&&!isBlackKey(last));
+     assert.equal(frames.length,isSeq(q)?ans.length:1);
+     const mine=check('other',choice);
+     const samePitches=(a,b)=>assert.equal([...new Set(a)].sort().join(),[...new Set(b)].sort().join());
+     frames.forEach(({shared,good,miss},i)=>{
+      const keys=shared.concat(good,miss);
+      assert(keys.every(n=>n>=first&&n<=last));
+      assert.equal(new Set(keys).size,keys.length);
+      const target=rows=>isSeq(q)?rows.slice(-ans.length)[i]:[1,5,8,10].includes(id)?rows.at(-1):rows.flat();
+      const context=[1,8].includes(id)?[]:shared;
+      samePitches(context.concat(good),target(events));
+      samePitches(context.concat(miss),target(mine));
+     });
+    }
     if(id===23)check('root');
     if([10,20].includes(id))check('split');
     total++;

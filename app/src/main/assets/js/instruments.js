@@ -48,56 +48,27 @@ function mountInstrument(id,host){
  return {suspend,resume:suspend.resume,destroy(){suspend();hush();}};
 }
 
-// A single horizontal drag pans the keyboard. Multiple fingers play independently.
-function mountPocketPiano(body){
- const whites=numberRange(36,96).filter(n=>!isBlackKey(n));
- let start=7,count=2,sustain=false,gesture=null;
- const limit=()=>whites.length-1-count*7;
- try{sustain=localStorage.getItem('tingjie.sustain')==='on';}catch{}
+// Each pointer owns its voice. A quick tap may finish before the sample decodes.
+function pianoHands(onNotes,sustaining=()=>false){
  const held=new Map(),voices=new Set();
- body.innerHTML=`<div class="hero tool-hero">
-  <span class="tag">当前音</span><strong id="piano-current">—</strong><p id="piano-hz">左右滑动换音域</p></div>
-  <div class="between octave-bar"><button class="circle white" id="lower" aria-label="降低八度">−</button><strong id="pitch-range" title="左右拖动音域"></strong><button class="circle white" id="higher" aria-label="升高八度">+</button></div>
-  <div id="pocket"></div>
-  <div class="row piano-options"><div class="tabs mode-switch"><button id="one-oct">一组</button><button id="two-oct">两组</button><button id="three-oct">三组</button></div>
-  <button class="pale" id="sustain" aria-pressed="false">延音</button><button class="pale" id="mute-piano">止音</button></div>
-  `;
- const $=id=>body.querySelector('#'+id);
  function showNotes(){
-  const pitches=[...new Set([...held.values()].map(h=>h.pitch))].sort((a,b)=>a-b);
-  if(!pitches.length)return;
-  $('piano-current').textContent=pitches.map(midiName).join('  ');
-  $('piano-hz').textContent=pitches.map(n=>hzFor(n).toFixed(1)).join(' · ')+' Hz';
+  onNotes([...new Set([...held.values()].map(h=>h.pitch))].sort((a,b)=>a-b));
  }
- function stop(){
-  if(gesture?.dragging)renderKeys();
-  gesture=null;
+ function silence(){
   for(const h of voices){h.cancelled=true;if(h.voice)releaseVoice(h.voice);}
+  for(const h of held.values())h.key.classList.remove('pressed');
   held.clear();voices.clear();
-  $('piano-current').textContent='—';$('piano-hz').textContent='左右滑动换音域';
-  for(const b of body.querySelectorAll('.pressed'))b.classList.remove('pressed');
  }
- function rangeLabel(){
-  $('lower').disabled=start===0;$('higher').disabled=start===limit();
-  $('pitch-range').textContent=midiName(whites[start])+' – '+midiName(whites[start+count*7]);
- }
- function renderKeys(){
-  start=Math.max(0,Math.min(start,limit()));
-  rangeLabel();
-  keyboard.innerHTML=instrumentKeys(whites[start],whites[start+count*7]);
- }
- function draw(){
-  stop();renderKeys();
-  for(const [n,key] of [[1,'one-oct'],[2,'two-oct'],[3,'three-oct']]){
-   $(key).classList.toggle('chosen',count===n);$(key).setAttribute('aria-pressed',count===n);
-  }
+ function releasePedal(){
+  const down=new Set(held.values());
+  for(const h of voices)if(!down.has(h)){if(h.voice)releaseVoice(h.voice);else h.tapped=true;}
  }
  function lift(pointer){
   const h=held.get(pointer);if(!h)return;
   held.delete(pointer);
   if(![...held.values()].some(v=>v.key===h.key))h.key.classList.remove('pressed');
   showNotes();
-  if(!sustain){
+  if(!sustaining()){
    const release=()=>{if(!h.cancelled&&h.voice)releaseVoice(h.voice);};
    if(h.voice)setTimeout(release,Math.max(0,130-(performance.now()-h.time)));
    else h.tapped=true;
@@ -117,6 +88,50 @@ function mountPocketPiano(body){
    h.voice=pianoVoice(sample,buffer,pitch,ctx.currentTime,h.tapped ? .17 : 3,PIANO_GAIN);
    h.voice.node.addEventListener('ended',()=>voices.delete(h),{once:true});
   }catch(e){voices.delete(h);if(!h.cancelled)toast('钢琴音源暂时无法播放。');}
+ }
+ return {held,press,lift,releasePedal,silence};
+}
+
+// A single horizontal drag pans the keyboard. Multiple fingers play independently.
+function mountPocketPiano(body){
+ const whites=numberRange(36,96).filter(n=>!isBlackKey(n));
+ let start=7,count=2,sustain=false,gesture=null;
+ const limit=()=>whites.length-1-count*7;
+ try{sustain=localStorage.getItem('tingjie.sustain')==='on';}catch{}
+ const {held,press,lift,releasePedal,silence}=pianoHands(showNotes,()=>sustain);
+ body.innerHTML=`<div class="hero tool-hero">
+  <span class="tag">当前音</span><strong id="piano-current">—</strong><p id="piano-hz">左右滑动换音域</p></div>
+  <div class="between octave-bar"><button class="circle white" id="lower" aria-label="降低八度">−</button><strong id="pitch-range" title="左右拖动音域"></strong><button class="circle white" id="higher" aria-label="升高八度">+</button></div>
+  <div id="pocket"></div>
+  <div class="row piano-options"><div class="tabs mode-switch"><button id="one-oct">一组</button><button id="two-oct">两组</button><button id="three-oct">三组</button></div>
+  <button class="pale" id="sustain" aria-pressed="false">延音</button><button class="pale" id="mute-piano">止音</button></div>
+  `;
+ const $=id=>body.querySelector('#'+id);
+ function showNotes(pitches){
+  if(!pitches.length)return;
+  $('piano-current').textContent=pitches.map(midiName).join('  ');
+  $('piano-hz').textContent=pitches.map(n=>hzFor(n).toFixed(1)).join(' · ')+' Hz';
+ }
+ function stop(){
+  if(gesture?.dragging)renderKeys();
+  gesture=null;
+  silence();
+  $('piano-current').textContent='—';$('piano-hz').textContent='左右滑动换音域';
+ }
+ function rangeLabel(){
+  $('lower').disabled=start===0;$('higher').disabled=start===limit();
+  $('pitch-range').textContent=midiName(whites[start])+' – '+midiName(whites[start+count*7]);
+ }
+ function renderKeys(){
+  start=Math.max(0,Math.min(start,limit()));
+  rangeLabel();
+  keyboard.innerHTML=instrumentKeys(whites[start],whites[start+count*7]);
+ }
+ function draw(){
+  stop();renderKeys();
+  for(const [n,key] of [[1,'one-oct'],[2,'two-oct'],[3,'three-oct']]){
+   $(key).classList.toggle('chosen',count===n);$(key).setAttribute('aria-pressed',count===n);
+  }
  }
  const keyboard=$('pocket');
  function begin(e){
@@ -179,7 +194,7 @@ function mountPocketPiano(body){
  $('sustain').onclick=()=>{
   sustain=!sustain;syncPedal();
   try{localStorage.setItem('tingjie.sustain',sustain?'on':'off');}catch{}
-  if(!sustain)for(const h of voices)if(![...held.values()].includes(h)){if(h.voice)releaseVoice(h.voice);else h.tapped=true;}
+  if(!sustain)releasePedal();
  };
  draw();return stop;
 }

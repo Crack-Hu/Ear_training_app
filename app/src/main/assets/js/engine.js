@@ -627,7 +627,7 @@ function releaseKey(){
  previewVoice=null;
 }
 function hush(){
- releaseKey();stopPlayback();
+ reviewPiano?.stop();releaseKey();stopPlayback();
 }
 function stopPlayback(){
  take++;clearTimeout(timer);clearTimeout(autoTimer);autoTimer=null;

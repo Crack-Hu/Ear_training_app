@@ -158,7 +158,7 @@ function home(){
  ${toolStrip()}
  <div class="catalog">${GROUPS.map(([name,ids])=>`<section class="group"><div class="ghead"><h2>${name}</h2></div><div class="grid2">${ids.map((id,i)=>`<button type="button" class="mcard" data-act="start:${id}"><span class="mi tones${i%4}">${ic(ICONS[id],19)}</span><span class="mt"><strong>${modules[id][0]}</strong><small>${modules[id][1]}</small></span></button>`).join('')}</div></section>`).join('')}</div>`;
 }
-function menu(top=true){document.title='听阶 · 视唱练耳';app.className='home-page';overlay.innerHTML='';document.body.classList.remove('modal');setView(home(),top);}
+function menu(top=true){closeReview();document.title='听阶 · 视唱练耳';app.className='home-page';overlay.innerHTML='';document.body.classList.remove('modal');setView(home(),top);}
 function openTool(id){
  if(activeTool||session||draft||!toolList.some(t=>t.id===id))return;
  hush();backTop=window.scrollY;
@@ -405,7 +405,7 @@ function nextQuestion(play=true){
   q=newTask(id,k,mc);
  }
  q.uid=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
- s.q=q;s.done=false;s.ok=false;s.revealed=false;s.detail='';s.plays=0;s.seen=false;s.undo=[];s.cursor=0;
+ s.q=q;s.done=false;s.ok=false;s.reviewIndex=null;s.revealed=false;s.detail='';s.plays=0;s.seen=false;s.undo=[];s.cursor=0;
  s.choice=isSeq(q)?q.answer.map(()=>null):null;
  render();
  if(play)autoPlay();
@@ -433,10 +433,14 @@ async function playFor(v,b){
   }
   if(v!=='correct')voiceMonitor?.reset();
  }
- const ok=await hear(events,b,v==='correct'&&subjective(q)?start=>voiceMonitor?.compare(start,events):null);
+ const ok=await hear(events,b,start=>{
+  if(v==='correct'&&subjective(q))voiceMonitor?.compare(start,events);
+  else reviewPiano?.follow(start,events);
+ });
  if(ok&&session===s&&q===s.q&&!s.done){s.seen=true;if(['ask','slowAsk','first','correct'].includes(v))s.plays++;}
 }
 function render(top=true){
+ closeReview();
  const s=session,q=s.q,id=q.id,mc=config.m[id];
  const acc=s.answered?Math.round(100*s.correct/s.answered)+'%':'—';
  const stat=subjective(q)?`第 ${s.answered+1} 题`:`正确率 ${acc} · ${s.correct}/${s.answered}`;
@@ -454,11 +458,15 @@ function render(top=true){
  <button type="button" class="scope" data-act="settings">${ic('sliders',14)}<span>${scopeText(id,mc)}</span>${ic('next',13)}</button>
  </div><section class="exercise${isSeq(q)?' sequence':''}" data-module="${id}">${s.done?result(q):ask(q)}</section>`,top);
  if(subjective(q))mountVoice(q);
- else splitExercise();
+ else{
+  splitExercise();
+  const keyboard=app.querySelector('.review-piano');
+  if(keyboard)reviewPiano=mountReview(s,keyboard);
+ }
 }
 function splitExercise(){
  const area=app.querySelector('.pitch-task')||app.querySelector('.exercise');
- const split=(session.done&&area.querySelector(':scope > .comparison,:scope > .rh-board'))||area.querySelector(':scope > .piano-keys,:scope > #answers,:scope > .rh-panel,:scope > .tip,:scope > .score,:scope > .comparison,:scope > .swing-board');
+ const split=(session.done&&area.querySelector(':scope > .comparison,:scope > .rh-board,:scope > .review-piano'))||area.querySelector(':scope > .piano-keys,:scope > #answers,:scope > .rh-panel,:scope > .tip,:scope > .score,:scope > .comparison,:scope > .swing-board');
  if(!split)return;
  const question=document.createElement('div'),response=document.createElement('div');
  question.className='prompt';response.className='response';
@@ -467,6 +475,7 @@ function splitExercise(){
  area.append(question,response);
  if(session.done&&question.querySelector('.result')){
   area.classList.add('graded');
+  if(response.querySelector('.review-piano'))area.classList.add('with-piano');
   const actions=response.querySelector('.dock');
   if(actions)area.append(actions);
   const notice=response.querySelector('.pending-next');
@@ -617,39 +626,56 @@ function ask(q){
  return html;
 }
 function compare(q){
- const s=session,n=q.answer.length;
- const rows=[['我的',s.choice],['正确',q.answer]].map(([t,v],i)=>`<div class="compare${n>=5?' many':''}" style="--n:${n}"><span>${t}</span>${v.map((item,j)=>btn('solo:'+i+':'+j,cellContent(q,item)+(q.id===7?'<small>'+chordLabel(q.k,item)+(q.mixInv?'·'+['原','一转','二转'][q.invs[j]]:'')+'</small>':''),!i&&item!==q.answer[j]?'miss':'','aria-label="听'+t+'的第'+(j+1)+'格，'+cellName(q,item)+'"')).join('')}</div>`).join('');
- return '<div class="comparison" style="margin:5px 0 13px"><small class="row">'+ic('listen',14)+'点任意格子单独听那一格</small>'+rows+'</div>';
+ const s=session,n=q.answer.length,withPiano=!s.ok&&hasReviewPiano(q);
+ function cell(item,j,row,label){
+  const inv=q.id===7&&q.mixInv?invFull(q.invs[j]):'';
+  const sub=q.id===7?chordLabel(q.k,item)+(inv&&!withPiano?'·'+['原','一转','二转'][q.invs[j]]:''):'';
+  const content=cellContent(q,item)+(sub?`<small>${sub}</small>`:'');
+  return btn(`solo:${row}:${j}`,content,!row&&item!==q.answer[j]?'miss':'',
+   `aria-label="听${label}的第${j+1}格，${cellName(q,item)}${inv}"`);
+ }
+ const rows=[['我的',s.choice],['正确',q.answer]].map(([label,values],i)=>
+  `<div class="compare${n>=5?' many':''}" style="--n:${n}"><span>${label}</span>${values.map((item,j)=>cell(item,j,i,label)).join('')}</div>`).join('');
+ const help=withPiano?'点按格子，单独听这一格并查看琴键':'点任意格子单独听那一格';
+ return `<div class="comparison" style="margin:5px 0 13px"><small class="row">${ic('listen',14)}${help}</small>${rows}</div>`;
 }
 function soloListen(q,correct,index,b){
  const ans=correct?q.answer:session.choice,v=ans&&ans[index];
  if(v==null)return;
  let events;
  if(q.id===19)events=rhythmSounds(q,'correct',[v]);
- else if(q.id===2)events=[{pitches:[q.base+diatonic[v-1]],duration:.72,gap:.16}];
- else if(q.id===7){const inv=(q.invs&&q.invs[index])||0,shape=DEG_SHAPE[v],b2=nearestBase((q.k+diatonic[v])%12,chordOffsets(shape,inv),q.lo,q.hi,q.tb+diatonic[v]);if(b2==null)return;events=[blockChord(chord(b2,shape,inv))];}
- else return;
- hear(events,b);
+ else if(q.id===2||q.id===7){
+  const seq=drillSounds(q,correct?'correct':'other',ans).slice(-ans.length);
+  const pitches=seq[index]?.pitches;
+  if(!pitches)return;
+  events=[q.id===7?blockChord(pitches):{pitches,duration:.72,gap:.16}];
+ }else return;
+ reviewPiano?.focus(index);
+ hear(events,b,start=>reviewPiano?.follow(start,events,index));
 }
 function result(q){
- const s=session,seq=isSeq(q),hit=s.ok,id=q.id;
+ const s=session,seq=isSeq(q),hit=s.ok,id=q.id,withPiano=!hit&&hasReviewPiano(q);
  if(q.pitchMode)return pitchView(s);
  let title=hit?'答对了':(tap(q)?'再练一次节奏':'再听听差别');
  let details='';
  if(!tap(q)){
-  if(seq){const count=s.choice.filter((x,i)=>q.answer[i]===x).length;details='答对 '+count+' / '+q.answer.length+' 格'+(id===19?'':'<br>正确答案　'+answerName(q,q.answer));}
+  if(seq){const count=s.choice.filter((x,i)=>q.answer[i]===x).length;details='答对 '+count+' / '+q.answer.length+' 格'+(id===19||withPiano?'':'<br>正确答案　'+answerName(q,q.answer));}
   else details='正确答案　'+answerName(q,q.answer)+(hit?'':'<br>你的选择　'+answerName(q,s.choice));
  }else details=s.detail;
  if(id===4&&q.mixInv)details+='<br>实际转位　'+invFull(q.inv)+'（'+INV_BASS[q.inv]+'在最低处）';
- if(id===7&&q.mixInv)details+='<br>实际排列　'+q.invs.map((v,j)=>func[q.answer[j]]+' '+invFull(v)).join('、');
+ if(id===7&&q.mixInv&&hit)details+='<br>实际排列　'+q.invs.map((v,j)=>func[q.answer[j]]+' '+invFull(v)).join('、');
 
  const wrong=seq?s.choice.map((x,i)=>x!==q.answer[i]?i:-1).filter(i=>i>=0):[];
  const scoreBlock=id===2?score(q,wrong):[16,17,18].includes(id)?rhythmBoard(q,true):id===22?swingBoard(q):'';
  const pending=hit&&config.autoNext;
+ const piano=withPiano?`<section class="review-piano" aria-label="错题键盘">
+  <div class="review-head"><strong></strong><output></output></div>
+  <div class="review-keys"></div>
+ </section>`:'';
  return `<div class="result ${hit?'':'bad'}" role="status"><h2>${ic(hit?'check':'again',23)}${title}</h2><p>${details}</p></div>
  <div class="audio-strip">${player('correct',tap(q)?'再听目标节奏':seq?'听答案':'听正确答案')}${toolsFor(q,true)}</div>
- ${seq?compare(q):''}${scoreBlock}
- ${seq||scoreBlock?`<details class="card tip"><summary>听辨要点</summary><p>${q.info}</p></details>`:`<div class="card tip"><h3 class="row">${ic('bulb',19)}听辨要点</h3><p>${q.info}</p></div>`}
+ ${seq?compare(q):''}${piano}${scoreBlock}
+ ${seq||scoreBlock||piano?`<details class="card tip"><summary>听辨要点</summary><p>${q.info}</p></details>`:`<div class="card tip"><h3 class="row">${ic('bulb',19)}听辨要点</h3><p>${q.info}</p></div>`}
  ${pending?'<p class="pending-next">'+config.delay+' 秒后进入下一题</p>':''}
  ${dock(btn('advance','下一题'+ic('arrow'),'big'))}`;
 }
