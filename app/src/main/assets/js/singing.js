@@ -46,6 +46,11 @@ function singingView(q,s){
 function octaveShift(midi,target){return 12*Math.round((midi-target)/12);}
 function pitchTrace(canvas,targets){
  const ctx=canvas.getContext('2d',{alpha:false}),single=targets.length===1;
+ // These colours stay constant across light/dark switches while singing.
+ const palette=getComputedStyle(canvas);
+ const surface=palette.getPropertyValue('--monitor').trim();
+ const target=palette.getPropertyValue('--target').trim();
+ const live=palette.getPropertyValue('--pop').trim();
  const span=single?3500:targets.length*640;
  let start=null,lastPitch=null,shift=0,trace=[],lastWidth=0,lastHeight=0;
  function reset(){start=null;lastPitch=null;shift=0;trace=[];}
@@ -72,7 +77,7 @@ function pitchTrace(canvas,targets){
    canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
    ctx.setTransform(scale,0,0,scale,0,0);
   }
-  ctx.fillStyle='#124e40';ctx.fillRect(0,0,width,height);
+  ctx.fillStyle=surface;ctx.fillRect(0,0,width,height);
   const elapsed=start===null?0:Math.min(single?Infinity:span,(single?Math.min(lastPitch+400,now):now)-start);
   const origin=single?Math.max(0,elapsed-span):0;
   const x=t=>8+(width-16)*(t-origin)/span;
@@ -92,19 +97,19 @@ function pitchTrace(canvas,targets){
   const step=(width-16)/targets.length;
   targets.forEach((p,i)=>{
    const a=8+i*step,b=a+step;
-   line(a+6,y(p),b-6,y(p),i===highlight?'#ffffff':'#84cabb',Math.max(5,Math.min(10,(height-20)/(top-bottom)*.75)));
+   line(a+6,y(p),b-6,y(p),i===highlight?'#ffffff':target,Math.max(5,Math.min(10,(height-20)/(top-bottom)*.75)));
   });
   let previous;
   for(const sample of trace){
    if(sample.t<origin)continue;
    const py=Math.min(height-3,Math.max(3,y(sample.p)));
-   if(previous&&sample.t-previous.t<145)line(previous.x,previous.y,x(sample.t),py,'#dcf69b',3);
+   if(previous&&sample.t-previous.t<145)line(previous.x,previous.y,x(sample.t),py,live,3);
    previous={x:x(sample.t),y:py,t:sample.t};
   }
   const cursor=x(elapsed);
   line(cursor,3,cursor,height-3,'#ffffff8a',1.5);
   if(previous&&previous.t>=elapsed-110){
-   ctx.beginPath();ctx.fillStyle='#dcf69b';ctx.arc(previous.x,previous.y,4.5,0,2*Math.PI);ctx.fill();
+   ctx.beginPath();ctx.fillStyle=live;ctx.arc(previous.x,previous.y,4.5,0,2*Math.PI);ctx.fill();
   }
  }
  return {reset,push,paint};

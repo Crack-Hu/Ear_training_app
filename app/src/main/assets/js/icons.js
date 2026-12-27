@@ -1,6 +1,10 @@
 'use strict';
 
 const paths={
+ palette:'M12 21a9 9 0 1 1 9-9q0 3-3 3h-3q-2 0-1 2t-2 4ZM7 11h.3M10 7.3h.3M15 8h.3',
+ sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+ moon:'M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z',
+ system:'M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM9 21h6m-3-3v3',
  piano:'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM9 13v7m6-7v7M7.7 4v9h2.6V4m3.4 0v9h2.6V4',
  tune:'M4 14a8 8 0 1 1 16 0M12 6v2M5 10l1.5 1M19 10l-1.5 1M12 17l3-7M10 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
 
@@ -35,7 +39,7 @@ const paths={
 function ic(name,size=20){
  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="${['stop','play'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name==='drill'?2.3:1.8}"><path d="${paths[name]}"/></svg>`;
 }
-function brand(){return '<svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#135747"/><path d="M10 17v8M18 9v18M26 13v9" stroke="#daf798" stroke-width="4.5" stroke-linecap="round"/></svg>'}
+function brand(){return '<svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="var(--action)"/><path d="M10 17v8M18 9v18M26 13v9" stroke="var(--logo-ink)" stroke-width="4.5" stroke-linecap="round"/></svg>'}
 function keyboardArt(){
  const white=Array.from({length:12},(_,i)=>`<rect x="${i*16}" y="0" width="15.3" height="85" rx="2" fill="#99bfb1"/><rect x="${i*16}" y="-6" width="15.3" height="85" rx="2" fill="url(#ivory)"/>`).join('');
  const black=[1,2,4,5,6,8,9,11].map(n=>`<rect x="${16*n-4.8}" y="-6" width="9.6" height="52" rx="1.6" fill="#092a24"/><rect x="${16*n-4.8}" y="-7" width="9.6" height="49" rx="1.6" fill="#193f36"/>`).join('');

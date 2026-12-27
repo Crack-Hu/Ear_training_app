@@ -155,6 +155,7 @@ function scopeText(id,mc){
 }
 function home(){
  return `<header class="between header"><div class="logo row">${brand()}听阶<small>视唱练耳</small></div>
+ ${btn('appearance',ic('palette',18)+'<span>主题</span>','theme-trigger','aria-label="主题" aria-haspopup="dialog"')}
  </header>
  ${toolStrip()}
  <div class="catalog">${GROUPS.map(([name,ids])=>`<section class="group"><div class="ghead"><h2>${name}</h2></div><div class="grid2">${ids.map((id,i)=>`<button type="button" class="mcard" data-act="start:${id}"><span class="mi tones${i%4}">${ic(ICONS[id],19)}</span><span class="mt"><strong>${modules[id][0]}</strong><small>${modules[id][1]}</small></span></button>`).join('')}</div></section>`).join('')}</div>`;
@@ -174,6 +175,14 @@ function openTool(id){
   setView('<section class="instrument"></section>');
   activeTool=mountInstrument(id,app.firstElementChild);
  }
+}
+function openAppearance(){
+ if(session||activeTool||app.inert)return;
+ history.pushState({appearance:true},'');
+ document.body.classList.add('modal');
+ app.inert=true;
+ overlay.innerHTML=appearance.sheet();
+ overlay.querySelector('[data-act="dismiss"]').focus({preventScroll:true});
 }
 function openSettings(){
  if(!session)return;
@@ -738,6 +747,13 @@ function resumeAuto(){
  autoTimer=setTimeout(()=>{autoTimer=null;if(session===s&&s.done&&s.ok&&s.q===q)advance();},config.delay*1000);
 }
 window.addEventListener('popstate',()=>{
+ if(app.inert){
+  overlay.innerHTML='';
+  document.body.classList.remove('modal');
+  app.inert=false;
+  app.querySelector('.theme-trigger').focus({preventScroll:true});
+  return;
+ }
  if(activeTool){
   if(activeTool.dismissPanel?.())return;
   activeTool.destroy();activeTool=null;app.classList.remove('tool-page');
@@ -756,7 +772,7 @@ function resumePage(){
 }
 window.addEventListener('pagehide',pausePage);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePage();else resumePage();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(session||draft||activeTool?.suspend))history.back();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(app.inert||session||draft||activeTool?.suspend))history.back();});
 app.addEventListener('change',e=>{
  if(!e.target.matches('[data-sight]')||session?.id!==3)return;
  const q=session.q;
@@ -783,10 +799,12 @@ overlay.addEventListener('input',e=>{
 });
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-act]');
- if(!b){if(e.target===overlay&&draft)history.back();return;}
+ if(!b){if(e.target===overlay&&(draft||app.inert))history.back();return;}
  if(!b.isConnected||b.disabled)return;
  const [act,a,c]=b.dataset.act.split(':'),n=Number(a),s=session,ds=b.dataset;
  switch(act){
+  case 'appearance': openAppearance();break;
+  case 'theme': if(app.inert)appearance.select(a);break;
   case 'tool': openTool(a);break;
   case 'interval-mode':
    if(s?.id===0&&s.q.pitchMode!==Boolean(n)){

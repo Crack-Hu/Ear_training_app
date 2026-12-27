@@ -125,7 +125,7 @@ function rhythmBoard(q,showAnswer=false){
   return `<div class="rh-board" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0;text-align:center">
     ${cells.map((index,i)=>{
       const mark=showAnswer&&q.id===18&&q.answer===i;
-      return `<div style="padding:7px 1px;border-radius:13px;border:1px solid ${mark?'#7aab9c':'var(--line)'};background:${mark?'var(--mint)':'white'};color:var(--g)">
+      return `<div style="padding:7px 1px;border-radius:13px;border:1px solid ${mark?'var(--accent)':'var(--line)'};background:${mark?'var(--tint)':'var(--card)'};color:var(--accent)">
         <small style="font-size:11px">第 ${i+1} 拍</small>${rhythmIcon(index)}<div style="font-size:13px;font-weight:600">${index==null?'—':rhythmCells[index][0]}</div>
       </div>`;
     }).join('')}
@@ -144,14 +144,14 @@ function tappingPanel(q){
   return `<style>
     .rh-panel{margin:10px 0}
     .rh-panel .rh-top{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:8px;min-height:44px}
-    .rh-panel .rh-pad{width:100%;min-height:125px;display:flex;flex-direction:column;gap:8px;touch-action:none;background:var(--mint);color:var(--g);border-radius:22px;transition:none;-webkit-touch-callout:none}
-    .rh-panel .rh-pad:active{background:var(--lime);transform:none}
+    .rh-panel .rh-pad{width:100%;min-height:125px;display:flex;flex-direction:column;gap:8px;touch-action:none;background:var(--tint);color:var(--accent);border-radius:22px;transition:none;-webkit-touch-callout:none}
+    .rh-panel .rh-pad:active{background:var(--action);color:var(--on-action);transform:none}
     .rh-panel .rh-pad strong{font-size:23px;font-variant-numeric:tabular-nums}
-    .rh-panel .rh-pad small{color:var(--g);font-weight:500}
-    .rh-panel .rh-line{height:5px;width:66%;border-radius:6px;background:#c0dbcf;overflow:hidden}
-    .rh-panel .rh-line i{display:block;height:100%;background:var(--g);width:0}
+    .rh-panel .rh-pad small{color:inherit;font-weight:500}
+    .rh-panel .rh-line{height:5px;width:66%;border-radius:6px;background:var(--edge);overflow:hidden}
+    .rh-panel .rh-line i{display:block;height:100%;background:var(--accent);width:0}
     .swing-board{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:12px 0;text-align:center}
-    .swing-board div{padding:8px 2px;border-radius:12px;background:var(--mint);color:var(--g)}
+    .swing-board div{padding:8px 2px;border-radius:12px;background:var(--tint);color:var(--accent)}
     .swing-board small{display:block;font-size:11px;color:inherit}.swing-board b{display:block;font-size:14px;line-height:1.5}
   </style>
   <section class="rh-panel" data-gaps="${gaps}" data-tolerance="${tol}" data-total="${total}">

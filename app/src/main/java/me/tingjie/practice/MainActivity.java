@@ -6,6 +6,7 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -17,6 +18,8 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebMessage;
+import android.webkit.WebMessagePort;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -32,13 +35,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Standalone, single-page trainer. No bridge, remote content or network permission. */
+/** Standalone trainer. Only local assets, no JavaScript interface or network permission. */
 public final class MainActivity extends Activity {
     private static final String ASSETS = "https://appassets.androidplatform.net/";
     private static final String ORIGIN = ASSETS + "index.html";
     private static final int TUNER_AUDIO = 1;
     private PermissionRequest pendingAudio;
     private WebView page;
+    private WebMessagePort appearance;
+    private FrameLayout frame;
 
     @SuppressWarnings("deprecation")
     @SuppressLint("SetJavaScriptEnabled")
@@ -49,7 +54,11 @@ public final class MainActivity extends Activity {
              ByteArrayOutputStream content = new ByteArrayOutputStream()) {
             byte[] chunk = new byte[16384];
             for (int n; (n = source.read(chunk)) != -1; ) content.write(chunk, 0, n);
-            html = new String(content.toByteArray(), StandardCharsets.UTF_8);
+            // Supply the saved choice before first paint. WebView's own storage may
+            // still be waiting to flush if the process is stopped right after a tap.
+            String initial = systemMode() + ":" + getPreferences(MODE_PRIVATE).getString("theme", "");
+            html = new String(content.toByteArray(), StandardCharsets.UTF_8)
+                .replace("data-android=\"\"", "data-android=\"" + initial + "\"");
         } catch (IOException ex) {
             TextView label = new TextView(this);
             label.setText(R.string.load_error);
@@ -58,20 +67,15 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(getColor(R.color.surface));
+        frame = new FrameLayout(this);
         // PhoneWindow.getInsetsController() needs the decor created by setContentView.
         setContentView(frame);
         if (Build.VERSION.SDK_INT >= 30) {
             Bars.apply(getWindow(), frame);
-        } else if (Build.VERSION.SDK_INT >= 26) {
-            getWindow().setNavigationBarColor(getColor(R.color.surface));
-            getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
         page = new WebView(this);
-        page.setBackgroundColor(getColor(R.color.surface));
         frame.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        setSurface(getPreferences(MODE_PRIVATE).getInt("surface", getColor(R.color.surface)));
 
         WebSettings settings = page.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -119,6 +123,27 @@ public final class MainActivity extends Activity {
             }
         });
         page.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (page == null || appearance != null || !allowed(url)) return;
+                // The bundled page sends only a validated palette, mode and surface colour.
+                WebMessagePort[] pair = view.createWebMessageChannel();
+                appearance = pair[0];
+                appearance.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+                    @Override public void onMessage(WebMessagePort port, WebMessage message) {
+                        String value = message.getData();
+                        if (page == null || value == null ||
+                                !value.matches("[a-z]{1,16}:(auto|light|dark):#[0-9a-fA-F]{6}")) return;
+                        int split = value.lastIndexOf(':');
+                        int color = Color.parseColor(value.substring(split + 1));
+                        setSurface(color);
+                        getPreferences(MODE_PRIVATE).edit()
+                            .putString("theme", value.substring(0, split))
+                            .putInt("surface", color).apply();
+                    }
+                });
+                view.postWebMessage(new WebMessage("tingjie:" + systemMode(),
+                    new WebMessagePort[]{pair[1]}), Uri.parse(ASSETS));
+            }
             private boolean allowed(String url) {
                 return ORIGIN.equals(url) || url.startsWith(ORIGIN + "#");
             }
@@ -159,6 +184,37 @@ public final class MainActivity extends Activity {
         page.loadDataWithBaseURL(ORIGIN, html, "text/html", "UTF-8", ORIGIN);
     }
 
+    private String systemMode() {
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return night == Configuration.UI_MODE_NIGHT_YES ? "dark" : "light";
+    }
+
+    @Override public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        if (appearance != null) appearance.postMessage(new WebMessage(systemMode()));
+    }
+
+    @SuppressWarnings("deprecation")
+    private void setSurface(int color) {
+        frame.setBackgroundColor(color);
+        page.setBackgroundColor(color);
+        boolean light = Color.luminance(color) > 0.5;
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            Bars.icons(window, light);
+        } else {
+            window.setStatusBarColor(color);
+            int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) {
+                window.setNavigationBarColor(color);
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            } else {
+                window.setNavigationBarColor(light ? getColor(R.color.forest) : color);
+            }
+            window.getDecorView().setSystemUiVisibility(light ? flags : 0);
+        }
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code != TUNER_AUDIO || pendingAudio == null) return;
@@ -196,6 +252,10 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
     @Override protected void onDestroy() {
+        if (appearance != null) {
+            appearance.close();
+            appearance = null;
+        }
         if (pendingAudio != null) {
             pendingAudio.deny();
             pendingAudio = null;
@@ -224,16 +284,18 @@ public final class MainActivity extends Activity {
             window.setStatusBarColor(Color.TRANSPARENT);
             window.setNavigationBarColor(Color.TRANSPARENT);
             window.setNavigationBarContrastEnforced(false);
-            int flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
-                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            WindowInsetsController bars = window.getInsetsController();
-            if (bars != null) bars.setSystemBarsAppearance(flags, flags);
             frame.setOnApplyWindowInsetsListener((target, insets) -> {
                 Insets padding = insets.getInsets(WindowInsets.Type.systemBars() |
                     WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 target.setPadding(padding.left, padding.top, padding.right, padding.bottom);
                 return WindowInsets.CONSUMED;
             });
+        }
+        static void icons(Window window, boolean light) {
+            int flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            WindowInsetsController bars = window.getInsetsController();
+            if (bars != null) bars.setSystemBarsAppearance(light ? flags : 0, flags);
         }
     }
 }

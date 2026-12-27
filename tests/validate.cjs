@@ -3,7 +3,7 @@ const assets=__dirname+'/../app/src/main/assets/';
 const ROOT=assets+'js/';
 const page=fs.readFileSync(assets+'index.html','utf8');
 const files=Array.from(page.matchAll(/<(?:script|link) [^>]*?(?:src|href)="([^"]+)"/g),m=>m[1]);
-assert.deepEqual(files,['styles.css','audio/piano.js','js/score.js','js/icons.js','js/engine.js','js/chords.js','js/rhythm.js','js/metronome.js','js/instruments.js','js/review.js','js/singing.js','js/app.js']);
+assert.deepEqual(files,['styles.css','js/theme.js','audio/piano.js','js/score.js','js/icons.js','js/engine.js','js/chords.js','js/rhythm.js','js/metronome.js','js/instruments.js','js/review.js','js/singing.js','js/app.js']);
 for(const file of files)assert.ok(fs.existsSync(assets+file),file);
 const bank=vm.runInNewContext(fs.readFileSync(assets+'audio/piano.js','utf8')+'\npianoBank');
 assert.equal(bank.length,21);
@@ -18,15 +18,40 @@ bank.forEach(({key,b64,hz},index)=>{
  assert(bytes.readUInt32BE(22)>44100*3);
  assert(Math.abs(69+12*Math.log2(hz/440)-key)<.5);
 });
-const js=['score','icons','engine','chords','rhythm','metronome','instruments','review','singing','app'].map(file=>fs.readFileSync(ROOT+file+'.js','utf8')).join('\n');
+const js=['theme','score','icons','engine','chords','rhythm','metronome','instruments','review','singing','app'].map(file=>fs.readFileSync(ROOT+file+'.js','utf8')).join('\n');
 assert.doesNotMatch(page+js,/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|eval)\s*\(|<iframe|https:\/\//);
 const noop=()=>{};
 const el={innerHTML:'',addEventListener:noop,querySelector:noop};
-const context={console,assert,document:{addEventListener:noop,getElementById:()=>el,body:{classList:{remove:noop,add:noop}},querySelectorAll:()=>[],querySelector:noop},window:{addEventListener:noop,scrollTo:noop},localStorage:{getItem:()=>null},history:{replaceState:noop,pushState:noop},clearTimeout:noop};
+const context={
+ console,assert,getComputedStyle:()=>({getPropertyValue:()=>'#f7f8f5'}),
+ document:{documentElement:{dataset:{}},addEventListener:noop,getElementById:()=>el,
+  body:{classList:{remove:noop,add:noop}},querySelectorAll:()=>[],querySelector:()=>el},
+ window:{matchMedia:()=>({matches:false,addEventListener:noop}),addEventListener:noop,scrollTo:noop},
+ localStorage:{getItem:()=>null},history:{replaceState:noop,pushState:noop},clearTimeout:noop
+};
+// A process restart can happen before WebView has flushed its localStorage.
+// The Android host supplies the last choice before the first paint.
+for(const [android,theme,mode] of [
+ ['dark:blue:auto','blue','dark'],['dark:orange:light','orange','light'],
+ ['light:purple:dark','purple','dark'],['light:deleted:auto','mint','light']
+]){
+ const dataset={android};
+ vm.runInNewContext(fs.readFileSync(ROOT+'theme.js','utf8'),{
+  ...context,document:{...context.document,documentElement:{dataset}},
+  localStorage:{getItem:()=>'{"color":"mint","mode":"light"}'}
+ });
+ assert.equal(dataset.theme,theme);
+ assert.equal(dataset.mode,mode);
+}
 function run(){
  render=autoPlay=hush=()=>{};
  const menuHtml=home();
  assert(!menuHtml.includes('data-act="settings"'));
+ assert(menuHtml.includes('data-act="appearance"'));
+ assert.equal(document.documentElement.dataset.theme,'mint');
+ assert.equal(document.documentElement.dataset.mode,'light');
+ const dialog=appearance.sheet();
+ assert.deepEqual(Array.from(dialog.matchAll(/data-theme="([a-z]+)"/g),m=>m[1]),['mint','blue','purple','orange']);
  assert.equal(menuHtml.match(/data-act="start:/g).length,24);
  assert.equal(menuHtml.match(/data-act="tool:/g).length,4);
  for(const id of ['piano','metronome','vocal','tuner'])assert(menuHtml.includes('data-act="tool:'+id+'"'));

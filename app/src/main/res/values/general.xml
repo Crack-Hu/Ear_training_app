@@ -4,12 +4,14 @@
     <string name="load_error">无法读取本地练习页，请检查安装包是否完整。</string>
     <color name="surface">#F7F8F5</color>
     <color name="forest">#155849</color>
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="SystemTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="AppTheme" parent="SystemTheme">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">@color/surface</item>
         <item name="android:colorAccent">@color/forest</item>
         <item name="android:statusBarColor">@color/surface</item>
-        <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@color/forest</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionModeOverlay">true</item>
