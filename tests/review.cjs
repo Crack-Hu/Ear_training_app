@@ -21,6 +21,10 @@ require('./browser.cjs')(async({page,fn,act,resize,wait,historyBack,checkWidth,a
  assert.deepEqual(await keys('shared'),[60]);
  assert.deepEqual(await keys('good'),[64]);
  assert.deepEqual(await keys('miss'),[63]);
+ const face=cls=>keyboard.locator('button.'+cls).evaluate(k=>getComputedStyle(k).backgroundColor);
+ assert.equal(await face('shared'),'rgb(196, 231, 246)');
+ assert.equal(await face('good'),'rgb(169, 237, 205)');
+ assert.equal(await face('miss'),'rgb(255, 209, 194)');
  assert.match(await keyboard.innerText(),/低了 1 个半音/);
  const wrong=await state();
  await act('hear:other');

@@ -622,18 +622,17 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--g);font-size:14px
  .graded .response{max-height:calc(100dvh - 60px)}
 }
 
-/* The pocket piano and the review keyboard share key faces, ink and edges. */
+/* 柔和新粗野主义 (Neobrutalism) · 2px 深色描边，浅色填充，实色底边。
+   演奏和选中状态只用薄荷绿。错题对照另用蓝色标起音或共同音，珊瑚红标错音。 */
 .review-piano,.instrument[data-tool=piano]{
- --rim:#203e36;--blue:#c4e7f6;--blue-edge:#64afcb;--blue-ink:#154461;
- --coral:#ffd1c2;--coral-edge:#ed8973;--coral-ink:#8a321f;
- --mint-key:#a9edcd;--mint-edge:#47b88a;--mint-ink:#084d3b;
+ --rim:#203e36;--mint-key:#a9edcd;--mint-edge:#47b88a;--mint-ink:#084d3b;
 }
-.review-piano .shared,[data-tool=piano] [data-tone=blue]{--mark:var(--blue-edge);--key:var(--blue);--key-ink:var(--blue-ink)}
-.review-piano .good,[data-tool=piano] [data-tone=mint]{--mark:var(--mint-edge);--key:var(--mint-key);--key-ink:var(--mint-ink)}
-.review-piano .miss,[data-tool=piano] [data-tone=coral]{--mark:var(--coral-edge);--key:var(--coral);--key-ink:var(--coral-ink)}
+.review-piano .shared{--mark:#64afcb;--key:#c4e7f6;--key-ink:#154461}
+.review-piano .good,#pocket .last-note{--mark:var(--mint-edge);--key:var(--mint-key);--key-ink:var(--mint-ink)}
+.review-piano .miss{--mark:#ed8973;--key:#ffd1c2;--key-ink:#8a321f}
 .review-piano .piano-keys,#pocket .piano-keys{background:var(--rim);touch-action:none;padding-top:2px}
-.review-piano .piano-keys button:is(.shared,.good,.miss),#pocket button[data-tone]{background:var(--key);color:var(--key-ink);font-weight:700;box-shadow:inset 0 -5px var(--mark)}
-.review-piano .piano-keys button.black:is(.shared,.good,.miss),#pocket button.black[data-tone]{border-color:var(--rim);box-shadow:inset 0 0 0 2px var(--rim),inset 0 -6px var(--mark)}
+.review-piano .piano-keys button:is(.shared,.good,.miss),#pocket button.last-note{background:var(--key);color:var(--key-ink);font-weight:700;box-shadow:inset 0 -5px var(--mark)}
+.review-piano .piano-keys button.black:is(.shared,.good,.miss),#pocket button.black.last-note{border-color:var(--rim);box-shadow:inset 0 0 0 2px var(--rim),inset 0 -6px var(--mark)}
 
 /* A held note has a dot. The colour stays with the last chord after release. */
 #pocket{background:var(--rim)}
@@ -643,36 +642,24 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--g);font-size:14px
 #pocket button.pressed::after{content:"";position:absolute;left:50%;bottom:27%;transform:translateX(-50%);width:clamp(6px,1.2vw,11px);aspect-ratio:1;border-radius:50%;background:currentColor}
 #pocket button.black.pressed::after{bottom:48%}
 .instrument .piano-display{background:var(--rim);box-shadow:inset 0 -3px #142f29}
-.piano-display .tag{color:var(--blue)}
-#piano-current:empty{width:38px;height:16px;background:linear-gradient(var(--blue),var(--blue)) left bottom/10px 10px,
- linear-gradient(var(--coral),var(--coral)) center bottom/10px 16px,
- linear-gradient(var(--mint-key),var(--mint-key)) right bottom/10px 13px;background-repeat:no-repeat}
-#piano-hz span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:white;font-weight:550}
-#piano-hz span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--key)}
-#piano-hz i{display:inline-block;width:10px;font-size:0}
+.piano-display .tag{color:var(--mint-key)}
+#piano-current:empty{width:38px;height:16px;--bar:linear-gradient(var(--mint-key),var(--mint-key));
+ background:var(--bar) left bottom/10px 10px,var(--bar) center bottom/10px 16px,var(--bar) right bottom/10px 13px;background-repeat:no-repeat}
 .octave-bar .circle,.piano-options .pale,.piano-options .mode-switch{
  border:2px solid var(--rim);background:white;color:var(--rim);box-shadow:inset 0 -3px #dfe7e2;
 }
 .octave-bar .circle{font-size:20px;line-height:1}
 .piano-options .mode-switch{background:var(--rim);gap:2px;padding:0;overflow:hidden;box-shadow:none;border-radius:12px}
 .piano-options .mode-switch button{color:var(--rim);background:white;border-radius:3px;box-shadow:inset 0 -3px #dfe7e2}
-.piano-options .mode-switch button.chosen{background:var(--blue);color:var(--blue-ink);box-shadow:inset 0 -4px var(--blue-edge)}
 .piano-options .pale{border-radius:12px}
-#mute-piano{background:var(--coral);color:var(--coral-ink);box-shadow:inset 0 -4px var(--coral-edge)}
-#sustain[aria-pressed=true]{background:var(--mint-key);color:var(--mint-ink);box-shadow:inset 0 -4px var(--mint-edge)}
+.piano-options .mode-switch button.chosen,#sustain[aria-pressed=true]{background:var(--mint-key);color:var(--mint-ink);box-shadow:inset 0 -4px var(--mint-edge)}
 .piano-options button:active:not(:disabled),.octave-bar .circle:active:not(:disabled){transform:translateY(2px);box-shadow:none}
 @media(orientation:landscape) and (min-width:520px){
  .piano-options{gap:7px}
- #piano-hz.many i{width:5px}
- #piano-hz.many span{gap:2px}
 }
 @media(orientation:landscape) and (max-width:680px){
  .piano-options{gap:4px}
- #piano-hz span{font-size:10px;gap:2px}
- #piano-hz span::before{width:6px;height:6px}
- #piano-hz i{width:4px}
- #piano-hz.many span{color:var(--key)}
- #piano-hz.many span::before{display:none}
+ #piano-hz{font-size:10px}
 }
 
 /* Wrong-answer keyboard. Key colours stay visible under the playback marker. */

@@ -127,15 +127,9 @@ function mountPocketPiano(body){
   `;
  const $=id=>body.querySelector('#'+id);
  const keyboard=$('pocket');
- // Colour the voicing from low to high, independently of finger arrival order.
- const tones=['blue','coral','mint'];
- const toneAt=i=>tones[i%tones.length];
  function markKeys(){
-  for(const key of keyboard.querySelectorAll('[data-tone]'))delete key.dataset.tone;
-  lastNotes.forEach((n,i)=>{
-   const key=keyboard.querySelector('[data-note="'+n+'"]');
-   if(key)key.dataset.tone=toneAt(i);
-  });
+  for(const key of keyboard.querySelectorAll('[data-note]'))
+   key.classList.toggle('last-note',lastNotes.includes(+key.dataset.note));
  }
  function showNotes(pitches,attack){
   // Releases change the held keys, but must not replace a chord with its last finger.
@@ -151,9 +145,8 @@ function mountPocketPiano(body){
   $('piano-quality').textContent=match?.quality||'';
   $('piano-current').classList.toggle('long-name',$('piano-current').textContent.length>6);
   const notes=match?.notes||pitches.map(midiName);
-  $('piano-hz').classList.toggle('many',notes.length>=4);
-  $('piano-hz').innerHTML=single?hzFor(pitches[0]).toFixed(1)+' Hz':notes.length?
-   notes.map((name,i)=>`<span data-tone="${toneAt(i)}">${name}</span>`).join('<i aria-hidden="true"> · </i>'):'左右滑动换音域';
+  $('piano-hz').textContent=single?hzFor(pitches[0]).toFixed(1)+' Hz':
+   notes.length?notes.join(' · '):'左右滑动换音域';
  }
  function stop(){
   if(gesture?.dragging)renderKeys();

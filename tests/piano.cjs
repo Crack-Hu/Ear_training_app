@@ -6,7 +6,9 @@ require('./browser.cjs')(async({page,act,fn,resize,wait,snap,assert,checkWidth,h
  const label=page.getByLabel('琴键音名',{exact:true});
  const captions=()=>page.locator('.piano-keys button').evaluateAll(keys=>keys.map(k=>k.textContent).filter(Boolean));
  const held=()=>page.locator('#pocket .pressed').evaluateAll(keys=>keys.map(k=>+k.dataset.note));
- const tones=()=>page.locator('#pocket [data-tone]').evaluateAll(keys=>keys.map(k=>[+k.dataset.note,k.dataset.tone]));
+ const marked=()=>page.locator('#pocket .last-note').evaluateAll(keys=>keys.map(k=>+k.dataset.note));
+ const colors=selector=>page.locator(selector).evaluateAll(keys=>keys.map(k=>getComputedStyle(k).backgroundColor));
+ const mint='rgb(169, 237, 205)';
  const read=()=>fn(()=>['piano-current','piano-quality','piano-hz'].map(id=>document.getElementById(id).textContent));
  const point=async(n,id)=>{
   const b=await page.locator('#pocket [data-note="'+n+'"]').boundingBox();
@@ -32,13 +34,13 @@ require('./browser.cjs')(async({page,act,fn,resize,wait,snap,assert,checkWidth,h
  assert.deepEqual(await captions(),['C3','C4','C5']);
  await snap('piano-idle');
  await play([60,64,67],14);
- const triad=[[60,'blue'],[64,'coral'],[67,'mint']];
- assert.deepEqual(await tones(),triad);
- assert.deepEqual(await page.locator('#piano-hz span').evaluateAll(notes=>notes.map(n=>n.dataset.tone)),triad.map(t=>t[1]));
+ assert.deepEqual(await marked(),[60,64,67]);
+ assert.deepEqual(await colors('#pocket .last-note'),[mint,mint,mint]);
+ assert.deepEqual(await colors('#two-oct,#mute-piano'),[mint,'rgb(255, 255, 255)']);
  assert.deepEqual(await read(),['C','大三和弦','C4 · E4 · G4']);
  await snap('piano-chord');
  await release();
- assert.deepEqual(await tones(),triad);
+ assert.deepEqual(await marked(),[60,64,67]);
  await snap('piano-released');
  await wait(200);
  await page.locator('#mute-piano').tap();
@@ -59,15 +61,17 @@ require('./browser.cjs')(async({page,act,fn,resize,wait,snap,assert,checkWidth,h
  assert.deepEqual(await captions(),[]);
  assert.equal(await page.locator('#pocket [aria-label="E4"]').count(),1);
  await play([72,64,67]);
- assert.deepEqual(await tones(),[[64,'blue'],[67,'coral'],[72,'mint']]);
+ assert.deepEqual(await marked(),[64,67,72]);
  assert.equal((await read())[0],'C/E');
  await release();
  await page.locator('#sustain').tap();
  await play([60,63,66,70]);
+ assert.deepEqual(await colors('#pocket .last-note'),Array(4).fill(mint));
+ await page.waitForFunction(color=>getComputedStyle(document.getElementById('sustain')).backgroundColor===color,mint);
  assert.equal((await read())[0],'Cm7♭5');
  await release('Cancel');
  await play([69]);
- assert.deepEqual(await tones(),[[69,'blue']]);
+ assert.deepEqual(await marked(),[69]);
  assert.deepEqual(await read(),['A4','','440.0 Hz']);
  await release();
  await label.selectOption('2');
