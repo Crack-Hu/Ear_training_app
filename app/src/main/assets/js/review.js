@@ -59,7 +59,7 @@ function reviewKeys(frame,range){
  const keys=keyboardLayout(...range,'错题试弹键盘',(n,color,offset)=>{
   const group=groups.find(g=>g[2].includes(n));
   const title=(group?group[1]+' ':'')+midiName(n);
-  return `<button type="button" data-note="${n}" class="${color}${group?.[0]||''}" aria-label="${title}" ${offset}>${n%12===0?midiName(n):names[n%12]}</button>`;
+  return `<button type="button" data-note="${n}" class="${color}${group?.[0]||''}" aria-label="${title}" ${offset}>${keyLabel(n)}</button>`;
  });
  return `${keys}<div class="review-legend">${legend}</div>`;
 }

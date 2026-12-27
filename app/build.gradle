@@ -6,8 +6,8 @@ plugins {
 def localKey = file('.signing/tingjie-preview.jks')
 def localPassword = file('.signing/.env.preview-pass')
 def localSigning = localKey.isFile() && localPassword.isFile()
-def buildNumber = providers.gradleProperty('tingjieVersionCode').getOrElse('21').toInteger()
-def buildLabel = providers.gradleProperty('tingjieVersionName').getOrElse('0.5.4')
+def buildNumber = providers.gradleProperty('tingjieVersionCode').getOrElse('23').toInteger()
+def buildLabel = providers.gradleProperty('tingjieVersionName').getOrElse('0.5.5')
 
 android {
     namespace 'me.tingjie.practice'

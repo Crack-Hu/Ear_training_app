@@ -1,0 +1,125 @@
+require('./browser.cjs')(async({page,act,fn,resize,wait,snap,assert,checkWidth,historyBack})=>{
+ await resize(844,355);
+ await act('tool:piano');
+ const touch=await page.context().newCDPSession(page);
+ const send=(type,...touchPoints)=>touch.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints});
+ const label=page.getByLabel('琴键音名',{exact:true});
+ const captions=()=>page.locator('.piano-keys button').evaluateAll(keys=>keys.map(k=>k.textContent).filter(Boolean));
+ const held=()=>page.locator('#pocket .pressed').evaluateAll(keys=>keys.map(k=>+k.dataset.note));
+ const tones=()=>page.locator('#pocket [data-tone]').evaluateAll(keys=>keys.map(k=>[+k.dataset.note,k.dataset.tone]));
+ const read=()=>fn(()=>['piano-current','piano-quality','piano-hz'].map(id=>document.getElementById(id).textContent));
+ const point=async(n,id)=>{
+  const b=await page.locator('#pocket [data-note="'+n+'"]').boundingBox();
+  return {id,x:b.x+b.width/2,y:b.y+b.height*.8};
+ };
+ async function play(notes,drift=0){
+  const ps=await Promise.all(notes.map((n,i)=>point(n,i+1)));
+  await fn(()=>audit.length=0);
+  await send('Start',ps[0]);
+  if(drift){ps[0].x+=drift;await send('Move',ps[0]);}
+  for(let n=2;n<=ps.length;n++)await send('Start',...ps.slice(0,n));
+  await page.waitForFunction(len=>audit.length>=len,notes.length);
+  const sorted=notes.slice().sort((a,b)=>a-b);
+  assert.deepEqual(await held(),sorted);
+  assert.deepEqual(await fn(()=>audit.map(n=>n.n).sort((a,b)=>a-b)),sorted);
+ }
+ async function release(type='End'){
+  const display=await read();
+  await send(type);
+  assert.deepEqual(await held(),[]);
+  assert.deepEqual(await read(),display);
+ }
+ assert.deepEqual(await captions(),['C3','C4','C5']);
+ await snap('piano-idle');
+ await play([60,64,67],14);
+ const triad=[[60,'blue'],[64,'coral'],[67,'mint']];
+ assert.deepEqual(await tones(),triad);
+ assert.deepEqual(await page.locator('#piano-hz span').evaluateAll(notes=>notes.map(n=>n.dataset.tone)),triad.map(t=>t[1]));
+ assert.deepEqual(await read(),['C','大三和弦','C4 · E4 · G4']);
+ await snap('piano-chord');
+ await release();
+ assert.deepEqual(await tones(),triad);
+ await snap('piano-released');
+ await wait(200);
+ await page.locator('#mute-piano').tap();
+ assert.equal((await read())[0],'C');
+ // Three contacts delivered in one touch event, followed by a new voicing.
+ const trio=await Promise.all([57,60,64].map((n,i)=>point(n,i+1)));
+ await fn(()=>audit.length=0);
+ await send('Start',...trio);
+ await page.waitForFunction(()=>audit.length===3);
+ assert.deepEqual(await fn(()=>audit.map(a=>a.n).sort()),[57,60,64]);
+ assert.deepEqual(await read(),['Am','小三和弦','A3 · C4 · E4']);
+ await send('Move',trio[0],trio[1],await point(65,3));
+ await page.waitForFunction(()=>audit.some(a=>a.n===65));
+ assert.deepEqual(await held(),[57,60,65]);
+ assert.equal((await read())[0],'F/A');
+ await release();
+ await label.selectOption('0');
+ assert.deepEqual(await captions(),[]);
+ assert.equal(await page.locator('#pocket [aria-label="E4"]').count(),1);
+ await play([72,64,67]);
+ assert.deepEqual(await tones(),[[64,'blue'],[67,'coral'],[72,'mint']]);
+ assert.equal((await read())[0],'C/E');
+ await release();
+ await page.locator('#sustain').tap();
+ await play([60,63,66,70]);
+ assert.equal((await read())[0],'Cm7♭5');
+ await release('Cancel');
+ await play([69]);
+ assert.deepEqual(await tones(),[[69,'blue']]);
+ assert.deepEqual(await read(),['A4','','440.0 Hz']);
+ await release();
+ await label.selectOption('2');
+ assert.equal((await captions()).length,25);
+ await play([48,52,55,59,62]);
+ assert.equal((await read())[0],'Cmaj9');
+ await release();
+ assert.equal(await page.locator('#pitch-range').textContent(),'C3 – C5');
+ // A second contact must take priority even if a one-finger pan has already started.
+ const left=await point(60,1),middle=await point(64,2),right=await point(67,3);
+ await send('Start',left);
+ left.x+=53;
+ await send('Move',left);await send('Start',left,middle);await send('Start',left,middle,right);
+ assert.equal((await held()).length,3);await release();
+ await historyBack();
+ await act('tool:piano');
+ assert.equal(await label.inputValue(),'2');
+ for(const [w,h] of [[520,300],[568,320],[640,300],[844,355],[915,412],[320,620],[390,844]]){
+  await resize(w,h);
+  await play([60,63,66,70]);
+  await checkWidth('piano '+w);
+  assert(await fn(()=>{const row=document.getElementById('piano-hz');return row.scrollWidth<=row.clientWidth+1;}),'chord notes clipped at '+w);
+  assert.equal(await fn(()=>document.querySelector('.piano-name').scrollWidth<=document.querySelector('.piano-name').clientWidth+1),true);
+  if([520,844,390].includes(w))await snap('piano-'+w);
+  await release();
+ }
+ await historyBack();
+ await act('start:0');
+ await page.waitForFunction(()=>session?.seen);
+ const question=await fn(()=>session.q.uid);
+ await act('settings');
+ await page.locator('[data-k="keyLabels"][data-v="0"]').tap();
+ assert.equal(await fn(()=>loadConfig().keyLabels),0);
+ await historyBack();
+ assert.equal(await fn(()=>session.q.uid),question);
+ await fn(()=>{hush();choose(session.q.indices.find(x=>x!==session.q.answer));});
+ assert.equal(await page.locator('.review-piano').count(),1);
+ assert.deepEqual(await captions(),[]);
+ await act('settings');await page.locator('[data-k="keyLabels"][data-v="1"]').tap();await historyBack();
+ assert((await captions()).every(x=>/^C\d$/.test(x)));
+ await act('interval-mode:1');
+ assert(await page.locator('.pitch-task .piano-keys button').count()>0);
+ assert((await captions()).every(x=>/^C\d$/.test(x)));
+ await historyBack();
+ await act('start:1');await act('degree-mode:1');
+ assert.deepEqual(await captions(),['C4','C5']);
+ await act('settings');await page.locator('[data-k="keyLabels"][data-v="2"]').tap();await historyBack();
+ assert.equal((await captions()).length,13);
+ await historyBack();
+ await act('tool:vocal');assert.equal(await label.inputValue(),'2');
+ await label.selectOption('0');assert.deepEqual(await captions(),[]);
+ await historyBack();
+ await act('tool:piano');assert.deepEqual(await captions(),[]);
+ console.log('Passed multi-touch, drift, chord display, release, sustain, cancellation, range and shared labels');
+});

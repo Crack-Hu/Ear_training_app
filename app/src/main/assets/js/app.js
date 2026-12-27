@@ -93,13 +93,14 @@ function validateCfg(id,mc){
  return '';
 }
 const STORE='tingjie.v2',clone=o=>JSON.parse(JSON.stringify(o));
-function defaultConfig(){return {notation:0,autoNext:true,delay:1,finder:{enabled:false,melody:false,extra:false},m:clone(DEFAULTS)};}
+function defaultConfig(){return {notation:0,keyLabels:1,autoNext:true,delay:1,finder:{enabled:false,melody:false,extra:false},m:clone(DEFAULTS)};}
 function loadConfig(){
  const d=defaultConfig();
  try{
   const s=JSON.parse(localStorage.getItem(STORE));
   if(s&&typeof s==='object'){
    if([0,1,2].includes(s.notation))d.notation=s.notation;
+   if([0,1,2].includes(s.keyLabels))d.keyLabels=s.keyLabels;
    if(Number.isFinite(s.delay)&&s.delay>=0&&s.delay<=30)d.delay=s.delay;
    if(typeof s.autoNext==='boolean')d.autoNext=s.autoNext;
    for(const k of Object.keys(d.finder))if(typeof s.finder?.[k]==='boolean')d.finder[k]=s.finder[k];
@@ -201,6 +202,7 @@ function syncSettings(){
   config.m[id]=valid;
  }
  config.notation=draft.notation;
+ config.keyLabels=draft.keyLabels;
  config.autoNext=draft.autoNext;
  if(draft.autoNext&&!invalidDelay)config.delay=Math.round(delay*10)/10;
  saveConfig();
@@ -273,10 +275,12 @@ function sec(title,body,note=''){return `<h3>${title}</h3><div class="opts">${bo
 function dualChip(act,top,bottom,on,attrs=''){return `<button type="button" class="dual ${on?'on':''}" data-act="${act}" ${attrs} aria-pressed="${on}"><b>${top}</b><small>${bottom}</small></button>`;}
 function moduleSheet(id){
  const mc=draft.m[id];
+ const labels=reviewModules.includes(id)?sec('琴键音名',keyLabelOptions.map((label,i)=>
+  chip('gset',label,draft.keyLabels===i,'data-k="keyLabels" data-v="'+i+'"')).join(''),'与随身钢琴和其他练习共用。'):'';
  if(session?.q.findTonic)return `<section class="sheet" role="dialog" aria-modal="true" aria-label="寻找主音设置">
  <div class="between"><h2>寻找主音</h2>${circle('dismiss','close','关闭')}</div>
  <p class="note">每题随机选择主音。和声与旋律使用 C3–C6，试音键盘可跨八度作答。切换材料会保留本题的主音。</p>
- ${autoNextRow()}<div class="settings-error" role="status"></div></section>`;
+ ${labels}${autoNextRow()}<div class="settings-error" role="status"></div></section>`;
  let body='';
  switch(id){
   case 0: case 13:{
@@ -373,7 +377,7 @@ function moduleSheet(id){
  <div class="between"><h2>${modules[id][0]} · 范围设置</h2>${circle('dismiss','close','关闭')}</div>
  <div class="sheet-columns"><div>${body}</div><div>${rangeRow(id,mc)}
  ${[2,3,15].includes(id)?sec('旋律谱面',displays.map((name,i)=>chip('gset',name,draft.notation===i,'data-k="notation" data-v="'+i+'"')).join('')):''}
- ${autoNextRow()}</div></div>
+ ${labels}${autoNextRow()}</div></div>
  ${btn('reset:'+id,'恢复默认','text reset-scope')}
  <div class="settings-error" role="status"></div></section>`;
 }
@@ -493,7 +497,7 @@ function pianoKeyboard(s){
   const chosen=midi===s.choice;
   const result=s.done?(s.ok?chosen:midi===60+s.q.answer)?'good':chosen?'miss':'':chosen?'selected':'';
   const pressed=s.done?'':'aria-pressed="'+chosen+'"';
-  return btn('piano-key:'+midi,names[midi%12],color+result,`aria-label="${midiName(midi)}" ${offset} ${pressed}`);
+  return btn('piano-key:'+midi,keyLabel(midi),color+result,`aria-label="${midiName(midi)}" ${offset} ${pressed}`);
  });
 }
 function pitchKeyboard(s){
@@ -505,7 +509,7 @@ function pitchKeyboard(s){
   const state=ref?'reference-key':!s.done?'':midi===q.answer?'good':midi===s.choice?'miss':'';
   const action=ref||s.done||edge?'pitch-preview:':'choose:';
   const label=midiName(midi);
-  return btn(action+midi,label,color+state,`aria-label="${ref?'参考音 ':''}${label}" ${offset} ${edge?'disabled':''}`);
+  return btn(action+midi,keyLabel(midi,true),color+state,`aria-label="${ref?'参考音 ':''}${label}" ${offset} ${edge?'disabled':''}`);
  });
 }
 function pitchView(s){
@@ -843,7 +847,7 @@ document.addEventListener('click',e=>{
    else{const cur=Number(mc.rotateN);mc.rotateN=(Number.isInteger(cur)&&cur>=1)?cur:3;}
    sheet();break;}
   case 'reset': {const id=+a;draft.m[id]=clone(DEFAULTS[id]);sheet();break;}
-  case 'gset': draft[ds.k]=ds.k==='notation'?Number(ds.v):ds.v==='1';sheet();break;
+  case 'gset': draft[ds.k]=ds.k==='autoNext'?ds.v==='1':Number(ds.v);sheet();break;
  }
 });
 if('scrollRestoration' in history)history.scrollRestoration='manual';

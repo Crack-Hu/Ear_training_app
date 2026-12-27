@@ -197,14 +197,21 @@ h3{font-size:16px;line-height:1.5}
 .tool-strip button{flex-direction:column;gap:6px;font-size:clamp(11px,3.15vw,13px);font-weight:550;white-space:nowrap}
 .tool-strip span{display:grid;place-items:center;width:39px;height:39px;border-radius:13px}
 .instrument .tool-hero{padding:19px;text-align:center;display:grid;align-items:center;gap:7px}
+.instrument .keyboard-bar{display:grid;grid-template-columns:1fr auto 1fr;gap:0}
+.key-label-setting{justify-self:end;display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);min-height:42px}
+.key-label-setting select{border:1px solid var(--line);border-radius:12px;background:white;min-height:36px;padding:0 5px;color:var(--g);font-weight:600}
+.piano-name{display:flex;align-items:baseline;justify-content:center;gap:8px;min-width:0}
+#piano-quality{font-size:15px;color:var(--mint-key);font-weight:550}
+#piano-quality:empty{display:none}
+#piano-hz{min-width:0}
 .tool-hero .tag{justify-content:center}
 .tool-hero strong{font-size:clamp(28px,8vw,38px);line-height:1.25;font-weight:650;overflow-wrap:anywhere}
 .instrument .tool-hero p{margin:0;font-variant-numeric:tabular-nums}
 .octave-bar{margin:15px 0}
 .piano-options{margin:16px 0}
 .piano-options .mode-switch{flex:1;margin:0}
-.piano-options .pale{height:49px;background:white;border:1px solid var(--line)}
-.piano-options [aria-pressed=true].pale,.instrument .running{background:var(--mint);border-color:var(--g);color:var(--g)}
+.piano-options .pale{height:49px}
+.instrument .running{background:var(--mint);border-color:var(--g);color:var(--g)}
 .tool-note{font-size:13px;color:var(--muted);line-height:1.75}
 #pocket,#pocket button,#pitch-range{touch-action:none;user-select:none;-webkit-user-select:none}
 #pocket{overflow:hidden;min-width:0;border-radius:9px}
@@ -217,7 +224,6 @@ h3{font-size:16px;line-height:1.5}
 .instrument .compact-keys button.black{font-size:clamp(8px,2.15vw,10px);padding-bottom:8px}
 .instrument .piano-keys button.marked{background:#d8eee4;color:var(--g);box-shadow:inset 0 -4px #a9d8c5}
 .instrument .piano-keys button.root-note{background:var(--lime);color:#134732;box-shadow:inset 0 -4px #a9cc65}
-.instrument .piano-keys button.pressed{background:var(--g);box-shadow:inset 0 -4px #083c2e;color:white}
 .tool-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;margin:18px 0}
 .tool-field{font-size:13px;font-weight:550;color:var(--muted)}
 .tool-field select,.tool-field input{display:block;margin:6px 0 0;background:white;width:100%;padding:0 10px;border-radius:12px;border:1px solid #d7e1dc;font:inherit;font-weight:500;font-size:15px;color:var(--ink);height:44px}
@@ -506,15 +512,16 @@ h3{font-size:16px;line-height:1.5}
 @media (orientation:landscape) and (min-width:520px){
  .instrument .bar{margin:0 -4px 4px}
  .instrument[data-tool=piano] .tool-content{display:grid;grid-template-columns:minmax(116px,1.1fr) minmax(150px,1fr) minmax(250px,1.9fr);gap:10px;align-items:center}
- .instrument[data-tool=piano] .tool-hero{height:54px;gap:0;padding:4px 8px;border-radius:15px}
+ .instrument[data-tool=piano] .tool-hero{height:54px;gap:0;padding:4px 8px;border-radius:15px;grid-template-columns:minmax(0,1fr);grid-template-rows:25px 20px}
+ #piano-current.long-name{font-size:15px}
+ #piano-quality{font-size:12px;white-space:nowrap}
  .instrument[data-tool=piano] .tag{display:none}
  .instrument[data-tool=piano] .tool-hero strong{font-size:19px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
- .instrument[data-tool=piano] .tool-hero p{font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .instrument[data-tool=piano] .tool-hero p{font-size:11px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;white-space:nowrap}
  .octave-bar,.piano-options,.instrument .piano-options .mode-switch{margin:0;gap:3px}
  .octave-bar strong{font-size:13px;white-space:nowrap;font-weight:600}
  .octave-bar .circle{height:40px;width:40px}
  .piano-options .pale{font-size:13px;height:46px;padding-inline:10px}
- .piano-options .mode-switch{padding:3px}
  #pocket{grid-row:2;grid-column:1/-1}
  #pocket button:not(.black){height:calc(100vh - 132px);height:calc(100dvh - 132px);min-height:124px;font-size:clamp(13px,1.7vw,19px);letter-spacing:0}
  #pocket button.black{font-size:clamp(10px,1.4vw,16px)}
@@ -536,7 +543,12 @@ h3{font-size:16px;line-height:1.5}
  .vocal-fields .cue{min-height:32px}
 }
 @media(orientation:landscape) and (max-width:680px){
- .instrument[data-tool=piano] .tool-content{grid-template-columns:minmax(80px,1fr) 135px minmax(226px,2fr);gap:5px}
+ .instrument[data-tool=piano] .tool-content{grid-template-columns:minmax(116px,1.2fr) 135px minmax(226px,2fr);gap:5px}
+ .instrument[data-tool=piano] .tool-hero strong{font-size:16px}
+ #piano-current.long-name{font-size:12px}
+ #piano-current.long-name+#piano-quality{display:none}
+ #piano-quality{font-size:10px}
+ .piano-name{gap:4px}
  .octave-bar .circle{height:34px;width:34px}
  .octave-bar strong,.piano-options .tabs button,.piano-options .pale{font-size:11px}
  .piano-options .pale{padding-inline:6px}
@@ -610,8 +622,61 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--g);font-size:14px
  .graded .response{max-height:calc(100dvh - 60px)}
 }
 
+/* The pocket piano and the review keyboard share key faces, ink and edges. */
+.review-piano,.instrument[data-tool=piano]{
+ --rim:#203e36;--blue:#c4e7f6;--blue-edge:#64afcb;--blue-ink:#154461;
+ --coral:#ffd1c2;--coral-edge:#ed8973;--coral-ink:#8a321f;
+ --mint-key:#a9edcd;--mint-edge:#47b88a;--mint-ink:#084d3b;
+}
+.review-piano .shared,[data-tool=piano] [data-tone=blue]{--mark:var(--blue-edge);--key:var(--blue);--key-ink:var(--blue-ink)}
+.review-piano .good,[data-tool=piano] [data-tone=mint]{--mark:var(--mint-edge);--key:var(--mint-key);--key-ink:var(--mint-ink)}
+.review-piano .miss,[data-tool=piano] [data-tone=coral]{--mark:var(--coral-edge);--key:var(--coral);--key-ink:var(--coral-ink)}
+.review-piano .piano-keys,#pocket .piano-keys{background:var(--rim);touch-action:none;padding-top:2px}
+.review-piano .piano-keys button:is(.shared,.good,.miss),#pocket button[data-tone]{background:var(--key);color:var(--key-ink);font-weight:700;box-shadow:inset 0 -5px var(--mark)}
+.review-piano .piano-keys button.black:is(.shared,.good,.miss),#pocket button.black[data-tone]{border-color:var(--rim);box-shadow:inset 0 0 0 2px var(--rim),inset 0 -6px var(--mark)}
+
+/* A held note has a dot. The colour stays with the last chord after release. */
+#pocket{background:var(--rim)}
+#pocket button:not(.black){position:relative}
+#pocket button.black{top:0}
+#pocket button.pressed{filter:none}
+#pocket button.pressed::after{content:"";position:absolute;left:50%;bottom:27%;transform:translateX(-50%);width:clamp(6px,1.2vw,11px);aspect-ratio:1;border-radius:50%;background:currentColor}
+#pocket button.black.pressed::after{bottom:48%}
+.instrument .piano-display{background:var(--rim);box-shadow:inset 0 -3px #142f29}
+.piano-display .tag{color:var(--blue)}
+#piano-current:empty{width:38px;height:16px;background:linear-gradient(var(--blue),var(--blue)) left bottom/10px 10px,
+ linear-gradient(var(--coral),var(--coral)) center bottom/10px 16px,
+ linear-gradient(var(--mint-key),var(--mint-key)) right bottom/10px 13px;background-repeat:no-repeat}
+#piano-hz span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:white;font-weight:550}
+#piano-hz span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--key)}
+#piano-hz i{display:inline-block;width:10px;font-size:0}
+.octave-bar .circle,.piano-options .pale,.piano-options .mode-switch{
+ border:2px solid var(--rim);background:white;color:var(--rim);box-shadow:inset 0 -3px #dfe7e2;
+}
+.octave-bar .circle{font-size:20px;line-height:1}
+.piano-options .mode-switch{background:var(--rim);gap:2px;padding:0;overflow:hidden;box-shadow:none;border-radius:12px}
+.piano-options .mode-switch button{color:var(--rim);background:white;border-radius:3px;box-shadow:inset 0 -3px #dfe7e2}
+.piano-options .mode-switch button.chosen{background:var(--blue);color:var(--blue-ink);box-shadow:inset 0 -4px var(--blue-edge)}
+.piano-options .pale{border-radius:12px}
+#mute-piano{background:var(--coral);color:var(--coral-ink);box-shadow:inset 0 -4px var(--coral-edge)}
+#sustain[aria-pressed=true]{background:var(--mint-key);color:var(--mint-ink);box-shadow:inset 0 -4px var(--mint-edge)}
+.piano-options button:active:not(:disabled),.octave-bar .circle:active:not(:disabled){transform:translateY(2px);box-shadow:none}
+@media(orientation:landscape) and (min-width:520px){
+ .piano-options{gap:7px}
+ #piano-hz.many i{width:5px}
+ #piano-hz.many span{gap:2px}
+}
+@media(orientation:landscape) and (max-width:680px){
+ .piano-options{gap:4px}
+ #piano-hz span{font-size:10px;gap:2px}
+ #piano-hz span::before{width:6px;height:6px}
+ #piano-hz i{width:4px}
+ #piano-hz.many span{color:var(--key)}
+ #piano-hz.many span::before{display:none}
+}
+
 /* Wrong-answer keyboard. Key colours stay visible under the playback marker. */
-.review-piano{--shared:#64afcb;--good:#47b88a;--miss:#ed8973;min-width:0;padding:5px 0 0}
+.review-piano{min-width:0;padding:5px 0 0}
 .review-head,.review-legend{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .review-head{margin:0 1px 10px;font-size:15px}
 .review-head strong{white-space:nowrap}
@@ -619,15 +684,9 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--g);font-size:14px
 .review-legend{justify-content:center;gap:clamp(9px,4vw,20px);margin-top:9px;font-size:12px;font-weight:550;color:#425952}
 .review-legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
 .review-legend span::before{content:"";height:9px;width:9px;flex:none;border-radius:50%;background:var(--mark)}
-.review-piano .shared{--mark:var(--shared);--key:#c4e7f6;--key-ink:#154461}
-.review-piano .good{--mark:var(--good);--key:#a9edcd;--key-ink:#084d3b}
-.review-piano .miss{--mark:var(--miss);--key:#ffd1c2;--key-ink:#8a321f}
-.review-piano .piano-keys{background:#203e36;touch-action:none;padding-top:2px}
 .review-piano .piano-keys button{touch-action:none;transition:none;position:relative;padding-bottom:11px;font-size:clamp(12px,3.2vw,15px)}
 .review-piano .piano-keys button:not(.black){height:clamp(105px,18vh,178px)}
 .review-piano .piano-keys button.black{position:absolute;top:0;padding-bottom:8px;font-size:clamp(10px,2.8vw,12px)}
-.review-piano .piano-keys button:is(.shared,.good,.miss){background:var(--key);color:var(--key-ink);font-weight:700;box-shadow:inset 0 -5px var(--mark)}
-.review-piano .piano-keys button.black:is(.shared,.good,.miss){border-color:#203e36;box-shadow:inset 0 0 0 2px #203e36,inset 0 -6px var(--mark)}
 .review-piano .compact-keys button{font-size:11px;letter-spacing:-.4px}
 .review-piano .compact-keys button.black{font-size:9px}
 .review-piano .piano-keys button.pressed,.review-piano .piano-keys button.sounding{filter:brightness(.89)}

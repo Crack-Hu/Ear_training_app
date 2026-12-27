@@ -3,7 +3,7 @@ const assets=__dirname+'/../app/src/main/assets/';
 const ROOT=assets+'js/';
 const page=fs.readFileSync(assets+'index.html','utf8');
 const files=Array.from(page.matchAll(/<(?:script|link) [^>]*?(?:src|href)="([^"]+)"/g),m=>m[1]);
-assert.deepEqual(files,['styles.css','audio/piano.js','js/score.js','js/icons.js','js/engine.js','js/rhythm.js','js/metronome.js','js/instruments.js','js/review.js','js/singing.js','js/app.js']);
+assert.deepEqual(files,['styles.css','audio/piano.js','js/score.js','js/icons.js','js/engine.js','js/chords.js','js/rhythm.js','js/metronome.js','js/instruments.js','js/review.js','js/singing.js','js/app.js']);
 for(const file of files)assert.ok(fs.existsSync(assets+file),file);
 const bank=vm.runInNewContext(fs.readFileSync(assets+'audio/piano.js','utf8')+'\npianoBank');
 assert.equal(bank.length,21);
@@ -18,7 +18,7 @@ bank.forEach(({key,b64,hz},index)=>{
  assert(bytes.readUInt32BE(22)>44100*3);
  assert(Math.abs(69+12*Math.log2(hz/440)-key)<.5);
 });
-const js=['score','icons','engine','rhythm','metronome','instruments','review','singing','app'].map(file=>fs.readFileSync(ROOT+file+'.js','utf8')).join('\n');
+const js=['score','icons','engine','chords','rhythm','metronome','instruments','review','singing','app'].map(file=>fs.readFileSync(ROOT+file+'.js','utf8')).join('\n');
 assert.doesNotMatch(page+js,/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|eval)\s*\(|<iframe|https:\/\//);
 const noop=()=>{};
 const el={innerHTML:'',addEventListener:noop,querySelector:noop};
@@ -34,6 +34,23 @@ function run(){
  assert.equal(keys.match(/data-note=/g).length,25);
  assert.equal(keys.match(/marked/g).length,3);
  assert.equal(keys.match(/root-note/g).length,1);
+ assert.equal(config.keyLabels,1);
+ assert.equal(keyLabel(60),'C4');assert.equal(keyLabel(61),'');
+ for(let root=48;root<60;root++){
+  for(let i=0;i<shapes.length;i++){
+   const notes=chord(root,i);
+   const match=identifyChord([...notes,root+12].reverse());
+   assert.equal(match.symbol,names[root%12]+suffix[i]);
+   assert.equal(match.quality,qualities[i]);
+  }
+ }
+ for(const [notes,symbol] of [
+  [[64,67,72],'C/E'],[[55,60,64,72],'C/G'],[[66,69,74],'D/F♯'],
+  [[60,64,71],'Cmaj7(no5)'],[[60,64,70],'C7(no5)'],
+  [[60,62,67],'Csus2'],[[60,65,67],'Csus4'],[[60,64,67,74],'Cadd9'],
+  [[60,64,67,69],'C6'],[[57,60,64,67],'Am7'],[[60,64,67,70,74],'C9']
+ ])assert.equal(identifyChord(notes).symbol,symbol);
+ for(const notes of [[],[60],[60,64],[60,67,72],[60,61,62]])assert.equal(identifyChord(notes),null);
  const warmup={root:60,pattern:'1 3058',direction:'back',steps:2,rest:3,bpm:120,cue:true};
  const practice=buildWarmup(warmup);
  assert.equal(practice.groups,5);

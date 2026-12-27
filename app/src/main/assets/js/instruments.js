@@ -14,6 +14,13 @@ function toolStrip(){
 
 const hzFor=(midi,a4=440)=>a4*2**((midi-69)/12);
 const isBlackKey=midi=>names[midi%12].includes('♭');
+const keyLabelOptions=['无字','仅 C','全部'];
+function keyLabel(midi,withOctave=false){
+ if(config.keyLabels===0)return '';
+ if(midi%12===0)return midiName(midi);
+ if(config.keyLabels===1)return '';
+ return withOctave?midiName(midi):names[midi%12];
+}
 function keyboardLayout(start,end,title,makeKey){
  const keys=numberRange(start,end),whites=keys.filter(n=>!isBlackKey(n)).length;
  const width=100/whites;
@@ -28,9 +35,8 @@ function keyboardLayout(start,end,title,makeKey){
 }
 function instrumentKeys(start,end,highlight=[],rootNote=null){
  return keyboardLayout(start,end,'钢琴键盘',(midi,color,style)=>{
-  const name=names[midi%12];
   const cls=color+(highlight.includes(midi)?'marked ':'')+(rootNote===midi?'root-note':'');
-  return `<button type="button" class="${cls}" data-note="${midi}" aria-label="${midiName(midi)}" ${style}>${name==='C'?midiName(midi):name}</button>`;
+  return `<button type="button" class="${cls}" data-note="${midi}" aria-label="${midiName(midi)}" ${style}>${keyLabel(midi)}</button>`;
  });
 }
 function instrumentSelect(id,title,items,value){
@@ -42,8 +48,19 @@ function pitchOptions(lo,hi){return numberRange(lo,hi).map(n=>[n,midiName(n)]);}
 function mountInstrument(id,host){
  host.dataset.tool=id;
  const tool=toolList.find(t=>t.id===id);
- host.innerHTML=`<div class="between bar">${circle('leave','back','返回练习列表')}<h2>${tool.name}</h2><span class="circle"></span></div><div class="tool-content"></div>`;
+ const keys=id==='piano'||id==='vocal';
+ const keySettings=keys?`<label class="key-label-setting">键名<select aria-label="琴键音名">
+   ${keyLabelOptions.map((name,i)=>`<option value="${i}">${name}</option>`).join('')}</select></label>`:'<span class="circle"></span>';
+ host.innerHTML=`<div class="between bar${keys?' keyboard-bar':''}">${circle('leave','back','返回练习列表')}<h2>${tool.name}</h2>${keySettings}</div><div class="tool-content"></div>`;
  const body=host.querySelector('.tool-content');
+ if(keys){
+  const select=host.querySelector('.key-label-setting select');
+  select.value=config.keyLabels;
+  select.onchange=()=>{
+   config.keyLabels=Number(select.value);saveConfig();
+   for(const key of body.querySelectorAll('.piano-keys [data-note]'))key.textContent=keyLabel(+key.dataset.note);
+  };
+ }
  const suspend=({piano:mountPocketPiano,vocal:mountWarmup,tuner:mountTuner})[id](body);
  return {suspend,resume:suspend.resume,destroy(){suspend();hush();}};
 }
@@ -51,8 +68,8 @@ function mountInstrument(id,host){
 // Each pointer owns its voice. A quick tap may finish before the sample decodes.
 function pianoHands(onNotes,sustaining=()=>false){
  const held=new Map(),voices=new Set();
- function showNotes(){
-  onNotes([...new Set([...held.values()].map(h=>h.pitch))].sort((a,b)=>a-b));
+ function showNotes(attack){
+  onNotes([...new Set([...held.values()].map(h=>h.pitch))].sort((a,b)=>a-b),attack);
  }
  function silence(){
   for(const h of voices){h.cancelled=true;if(h.voice)releaseVoice(h.voice);}
@@ -67,7 +84,7 @@ function pianoHands(onNotes,sustaining=()=>false){
   const h=held.get(pointer);if(!h)return;
   held.delete(pointer);
   if(![...held.values()].some(v=>v.key===h.key))h.key.classList.remove('pressed');
-  showNotes();
+  showNotes(false);
   if(!sustaining()){
    const release=()=>{if(!h.cancelled&&h.voice)releaseVoice(h.voice);};
    if(h.voice)setTimeout(release,Math.max(0,130-(performance.now()-h.time)));
@@ -78,7 +95,7 @@ function pianoHands(onNotes,sustaining=()=>false){
   if(held.get(pointer)?.key===key)return;
   lift(pointer);if(!key)return;
   const pitch=Number(key.dataset.note),h={key,pitch};
-  held.set(pointer,h);voices.add(h);key.classList.add('pressed');showNotes();
+  held.set(pointer,h);voices.add(h);key.classList.add('pressed');showNotes(true);
   try{
    const ctx=audioContext();
    if(ctx.state!=='running')await ctx.resume();
@@ -95,28 +112,53 @@ function pianoHands(onNotes,sustaining=()=>false){
 // A single horizontal drag pans the keyboard. Multiple fingers play independently.
 function mountPocketPiano(body){
  const whites=numberRange(36,96).filter(n=>!isBlackKey(n));
- let start=7,count=2,sustain=false,gesture=null;
+ let start=7,count=2,sustain=false,gesture=null,lastNotes=[],preload;
  const limit=()=>whites.length-1-count*7;
  try{sustain=localStorage.getItem('tingjie.sustain')==='on';}catch{}
  const {held,press,lift,releasePedal,silence}=pianoHands(showNotes,()=>sustain);
- body.innerHTML=`<div class="hero tool-hero">
-  <span class="tag">当前音</span><strong id="piano-current">—</strong><p id="piano-hz">左右滑动换音域</p></div>
+ body.innerHTML=`<div class="hero tool-hero piano-display" role="status" aria-atomic="true">
+  <span class="tag" id="piano-kind">当前音</span>
+  <div class="piano-name"><strong id="piano-current"></strong><span id="piano-quality"></span></div>
+  <p id="piano-hz">左右滑动换音域</p></div>
   <div class="between octave-bar"><button class="circle white" id="lower" aria-label="降低八度">−</button><strong id="pitch-range" title="左右拖动音域"></strong><button class="circle white" id="higher" aria-label="升高八度">+</button></div>
   <div id="pocket"></div>
   <div class="row piano-options"><div class="tabs mode-switch"><button id="one-oct">一组</button><button id="two-oct">两组</button><button id="three-oct">三组</button></div>
   <button class="pale" id="sustain" aria-pressed="false">延音</button><button class="pale" id="mute-piano">止音</button></div>
   `;
  const $=id=>body.querySelector('#'+id);
- function showNotes(pitches){
-  if(!pitches.length)return;
-  $('piano-current').textContent=pitches.map(midiName).join('  ');
-  $('piano-hz').textContent=pitches.map(n=>hzFor(n).toFixed(1)).join(' · ')+' Hz';
+ const keyboard=$('pocket');
+ // Colour the voicing from low to high, independently of finger arrival order.
+ const tones=['blue','coral','mint'];
+ const toneAt=i=>tones[i%tones.length];
+ function markKeys(){
+  for(const key of keyboard.querySelectorAll('[data-tone]'))delete key.dataset.tone;
+  lastNotes.forEach((n,i)=>{
+   const key=keyboard.querySelector('[data-note="'+n+'"]');
+   if(key)key.dataset.tone=toneAt(i);
+  });
+ }
+ function showNotes(pitches,attack){
+  // Releases change the held keys, but must not replace a chord with its last finger.
+  if(!attack)return;
+  lastNotes=pitches;
+  markKeys();
+  const match=identifyChord(pitches);
+  const span=pitches.length===2?pitches[1]-pitches[0]:0;
+  const interval=!span?'':intervals[span]||Math.floor(span/12)+' 个八度'+(span%12?' + '+intervals[span%12]:'');
+  const single=pitches.length===1;
+  $('piano-kind').textContent=match?'和弦':interval?'音程':'当前音';
+  $('piano-current').textContent=match?.symbol||interval||(single?midiName(pitches[0]):pitches.length?'未匹配和弦':'');
+  $('piano-quality').textContent=match?.quality||'';
+  $('piano-current').classList.toggle('long-name',$('piano-current').textContent.length>6);
+  const notes=match?.notes||pitches.map(midiName);
+  $('piano-hz').classList.toggle('many',notes.length>=4);
+  $('piano-hz').innerHTML=single?hzFor(pitches[0]).toFixed(1)+' Hz':notes.length?
+   notes.map((name,i)=>`<span data-tone="${toneAt(i)}">${name}</span>`).join('<i aria-hidden="true"> · </i>'):'左右滑动换音域';
  }
  function stop(){
   if(gesture?.dragging)renderKeys();
   gesture=null;
   silence();
-  $('piano-current').textContent='—';$('piano-hz').textContent='左右滑动换音域';
  }
  function rangeLabel(){
   $('lower').disabled=start===0;$('higher').disabled=start===limit();
@@ -126,6 +168,17 @@ function mountPocketPiano(body){
   start=Math.max(0,Math.min(start,limit()));
   rangeLabel();
   keyboard.innerHTML=instrumentKeys(whites[start],whites[start+count*7]);
+  markKeys();
+  // Spread decoding across frames so a first chord doesn't wait for several samples.
+  cancelAnimationFrame(preload);
+  const samples=pianoSamples();
+  const pending=samples.filter(s=>!s.p&&s.key>=whites[start]-1&&s.key<=whites[start+count*7]+1);
+  function warm(){
+   if(!keyboard.isConnected||!pending.length)return;
+   loadSample(audioContext(),pending.shift()).catch(()=>{});
+   if(pending.length)preload=requestAnimationFrame(warm);
+  }
+  preload=requestAnimationFrame(warm);
  }
  function draw(){
   stop();renderKeys();
@@ -133,29 +186,47 @@ function mountPocketPiano(body){
    $(key).classList.toggle('chosen',count===n);$(key).setAttribute('aria-pressed',count===n);
   }
  }
- const keyboard=$('pocket');
+ function keyAt(x,y){
+  const key=document.elementFromPoint(x,y)?.closest('[data-note]');
+  if(key&&keyboard.contains(key))return key;
+  // The narrow seams between white keys belong to the closest white key.
+  const rect=keyboard.getBoundingClientRect();
+  if(x<rect.left||x>=rect.right||y<rect.top||y>=rect.bottom)return null;
+  const index=Math.floor((x-rect.left)*(count*7+1)/rect.width);
+  return keyboard.querySelector('[data-note="'+whites[start+index]+'"]');
+ }
  function begin(e){
-  if(e.button!==0||gesture?.dragging)return;
-  const key=e.target.closest('[data-note]');
-  if(!key&&e.currentTarget===keyboard)return;
+  const onKeys=e.currentTarget===keyboard;
+  if(e.button!==0||(!onKeys&&(held.size||gesture)))return;
+  if(e.pointerType==='touch')e.preventDefault();
   e.currentTarget.setPointerCapture(e.pointerId);
   if(held.size||gesture){
-   // A second key makes this a chord, never a pan.
+   // A second contact locks out panning until all the fingers are up.
+   const g=gesture;
    gesture=null;
+   if(g?.dragging){
+    renderKeys();
+    if(g.onKeys)press(g.id,keyAt(g.lastX,g.lastY));
+   }
   }else{
-   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,from:start,unit:keyboard.clientWidth/(count*7+1),dragging:false};
+   gesture={id:e.pointerId,onKeys,x:e.clientX,y:e.clientY,from:start,previous:lastNotes,
+    unit:keyboard.clientWidth/(count*7+1),dragging:false};
   }
-  if(key)press(e.pointerId,key);
+  if(onKeys)press(e.pointerId,keyAt(e.clientX,e.clientY));
  }
  function move(e){
   const g=gesture;
   if(g?.id===e.pointerId){
    const dx=e.clientX-g.x;
+   g.lastX=e.clientX;g.lastY=e.clientY;
    if(!g.dragging){
-    if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(e.clientY-g.y))return;
-    stop();gesture=g;g.dragging=true;
+    const threshold=g.onKeys?Math.max(20,Math.min(34,g.unit*.55)):8;
+    if(Math.abs(dx)<threshold||Math.abs(dx)<1.4*Math.abs(e.clientY-g.y))return;
+    silence();g.dragging=true;
+    showNotes(g.previous,true);
     // Only mount the full keyboard while panning. Snap back to whole keys on release.
     keyboard.innerHTML=instrumentKeys(36,96);
+    markKeys();
     keyboard.firstElementChild.style.width=whites.length*g.unit+'px';
     keyboard.firstElementChild.setAttribute('aria-hidden','true');
    }
@@ -163,8 +234,8 @@ function mountPocketPiano(body){
    keyboard.firstElementChild.style.transform=`translate3d(${-pos*g.unit}px,0,0)`;
    if(start!==Math.round(pos)){start=Math.round(pos);rangeLabel();}
   }else if(held.has(e.pointerId)){
-   const key=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-note]');
-   if(key&&keyboard.contains(key))press(e.pointerId,key);
+   const key=keyAt(e.clientX,e.clientY);
+   if(key)press(e.pointerId,key);
   }
  }
  function end(e){
@@ -176,7 +247,9 @@ function mountPocketPiano(body){
  }
  for(const area of [keyboard,$('pitch-range')]){
   area.onpointerdown=begin;area.onpointermove=move;
-  area.onpointerup=area.onpointercancel=area.onlostpointercapture=end;
+  area.onpointerup=area.onpointercancel=end;
+  area.onlostpointercapture=e=>{if(e.target===area)end(e);};
+  area.oncontextmenu=e=>e.preventDefault();
  }
  keyboard.onclick=e=>{
   if(e.detail&&window.PointerEvent)return;
