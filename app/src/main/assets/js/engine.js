@@ -79,6 +79,11 @@ function feasibleKeys(id,mc){
    const offsOf=d=>d===1?[-maxInt,0]:[0,maxInt];
    return all.filter(k=>dirs.some(d=>has(k,offsOf(d))));
   }
+  case 25:{
+   if(mc.length===1)return all.filter(k=>singleNotePool(k,mc));
+   const {notes,cue}=dictationScales[mc.scale],offs=dictationPool(mc).map(d=>notes[d-1]);
+   return all.filter(k=>has(k,offs)&&has(k,cue));
+  }
   case 1: case 2: case 3: case 15:{
    const offs=mc.degrees.map(d=>diatonic[d-1]),needT=id===1||id===2;
    return all.filter(k=>has(k,offs)&&(!needT||has(k,[0,4,7])));
@@ -128,6 +133,7 @@ function rangeProblem(id,mc){
   if(mc.reference<lo||mc.reference>hi)return '参考音 '+ref+' 超出 '+loT+'–'+hiT+'，请调整音域或参考音。';
   return '从 '+ref+' 出发，当前音域放不下'+intervals[Math.max(...mc.intervals)]+'。请调整方向、音域或参考音。';
  }
+ if(id===25&&mc.length===1)return '当前音域放不下主音和所选音级。请调整主音八度、方向或音域。';
  const win=minOctaveWindow(id,mc),sug=win?'把音域设为 '+midiName(win.lo)+'–'+midiName(win.hi)+' 或更宽':'把音域向两侧加宽';
  const fixed=f>=0,fname=names[f],rootWord=MELODY.includes(id)?'主音':(id===0||id===13)?'起音':'根音';
  const fix=(what,alt)=>'固定'+rootWord+' '+fname+' 在 '+loT+'–'+hiT+' 内'+what+'。可'+alt+'，或把'+rootWord+'改为“每题随机”'+(win?'，或'+sug:'')+'。';
@@ -137,8 +143,8 @@ function rangeProblem(id,mc){
    const what='最大的所选音程「'+intervals[Math.max(...mc.intervals)]+'」';
    return ks.length?fix('放不下'+what,'把音域向两侧加宽'):nar(what,'取消这个音程');
   }
-  case 1:case 2:case 3:case 15:{
-   const what='所选音级'+(id===1||id===2?'和开头主和弦':'');
+  case 1:case 2:case 3:case 15:case 25:{
+   const what='所选音级'+(id===25&&mc.scale===CUSTOM_SCALE?'和参考主音':[1,2,25].includes(id)?'和开头主和弦':'');
    return ks.length?fix('放不下'+what,'把音域向两侧加宽'):nar(what,'减少可用音级');
   }
   case 4:{
@@ -170,10 +176,10 @@ function rangeProblem(id,mc){
 }
 const rootPitch=k=>48+k;
 const trialRoot=k=>k>5?48+k:60+k;
-const isSeq=q=>[2,7,19].includes(q.id);
+const isSeq=q=>[2,7,19,25].includes(q.id)&&!q.singleNote;
 const subjective=q=>[3,13,15,23].includes(q.id);
 const tap=q=>[16,17,22].includes(q.id);
-const MELODY=[1,2,3,15];
+const MELODY=[1,2,3,15,25];
 function spellChordTone(k,shape,role){
  const letters='CDEFGAB',nat=[0,2,4,5,7,9,11];
  const li=(letters.indexOf(names[k][0])+[0,2,4,6][role])%7;
@@ -192,13 +198,13 @@ const jazzChords=[
  {shape:12,sym:'maj7♯11',cn:'大七升十一和弦'}
 ].map((c,i)=>({...c,label:c.sym+' '+c.cn,info:chordInfo[c.shape]}));
 const scales=[
- {name:'自然大调',notes:[0,2,4,5,7,9,11,12],info:'半音在三、四级和七、八级之间。'},
- {name:'自然小调',notes:[0,2,3,5,7,8,10,12],info:'与同主音自然大调比，三、六、七级都低半音。'},
- {name:'和声小调',notes:[0,2,3,5,7,8,11,12],info:'自然小调升高七级，六到七级之间是增二度。'},
- {name:'多利亚',notes:[0,2,3,5,7,9,10,12],info:'自然小调升高六级，留意明亮的大六度。'},
- {name:'混合利底亚',notes:[0,2,4,5,7,9,10,12],info:'自然大调降低七级，七级到主音相隔全音。'},
- {name:'利底亚',notes:[0,2,4,6,7,9,11,12],info:'自然大调升高四级，注意增四度。'},
- {name:'爵士旋律小调',notes:[0,2,3,5,7,9,11,12],info:'自然小调升高六、七级，上下行使用相同的音。'}
+ {name:'自然大调',fifths:0,notes:[0,2,4,5,7,9,11,12],info:'半音在三、四级和七、八级之间。'},
+ {name:'自然小调',fifths:-3,notes:[0,2,3,5,7,8,10,12],info:'与同主音自然大调比，三、六、七级都低半音。'},
+ {name:'和声小调',fifths:-3,notes:[0,2,3,5,7,8,11,12],info:'自然小调升高七级，六到七级之间是增二度。'},
+ {name:'多利亚',fifths:-2,notes:[0,2,3,5,7,9,10,12],info:'自然小调升高六级，留意明亮的大六度。'},
+ {name:'混合利底亚',fifths:-1,notes:[0,2,4,5,7,9,10,12],info:'自然大调降低七级，七级到主音相隔全音。'},
+ {name:'利底亚',fifths:1,notes:[0,2,4,6,7,9,11,12],info:'自然大调升高四级，注意增四度。'},
+ {name:'爵士旋律小调',fifths:-3,notes:[0,2,3,5,7,9,11,12],info:'自然小调升高六、七级，上下行使用相同的音。'}
 ];
 const bluesScales=[
  {name:'小调布鲁斯',notes:[0,3,5,6,7,10,12],info:'小调五声（1 ♭3 4 5 ♭7）加入 ♭5 蓝调音，♭5 与 5 构成半音。'},
@@ -206,6 +212,50 @@ const bluesScales=[
  {name:'小调五声',notes:[0,3,5,7,10,12],info:'1 ♭3 4 5 ♭7，没有半音，听感开阔。'},
  {name:'大调五声',notes:[0,2,4,7,9,12],info:'1 2 3 5 6，没有半音，明亮稳定。'}
 ];
+// A position in a scale is not necessarily the number on the score.
+// Major blues, for example, has two distinct versions of the third.
+const chromaticDegrees=[1,2,2,3,3,4,5,5,6,6,7,7];
+const dictationScales=[
+ ...scales.map(({name,notes,fifths})=>({name,notes:notes.slice(0,-1),degrees:[1,2,3,4,5,6,7],fifths,cue:[0,notes[2],7]})),
+ ...[3,2,1,0].map(i=>{
+  const notes=bluesScales[i].notes.slice(0,-1),major=notes.includes(4);
+  return {name:bluesScales[i].name+(i>=2?'音阶':''),notes,degrees:notes.map(n=>chromaticDegrees[n]),
+   fifths:major?0:-3,cue:[0,major?4:3,7]};
+ }),
+ {name:'自选',notes:chromaticDegrees.map((_,i)=>i),degrees:chromaticDegrees,fifths:0,cue:[0]}
+];
+const CUSTOM_SCALE=dictationScales.length-1;
+function dictationPool(mc){
+ return mc.scale===CUSTOM_SCALE?mc.custom.map(n=>n+1):dictationScales[mc.scale].notes.map((_,i)=>i+1);
+}
+function degreeLabel(scale,d,solfege=false){
+ const pattern=dictationScales[scale],degree=pattern.degrees[d-1];
+ const delta=pattern.notes[d-1]-diatonic[degree-1];
+ return (delta<0?'♭':delta>0?'♯':'')+(solfege?degreeNames[degree-1]:degree);
+}
+// Keep the tonic stationary across questions. A degree may occur on either
+// side of it, but the answer always identifies the degree, not the octave.
+function singleNotePool(k,mc){
+ const {lo,hi,octave,side}=mc,steps=dictationScales[mc.scale].notes,degrees=dictationPool(mc);
+ const bases=basesFor(k,[0],lo,hi).filter(b=>octave===-1||Math.floor(b/12)-1===octave);
+ bases.sort((a,b)=>Math.abs(a-60)-Math.abs(b-60));
+ let best=null,cost=Infinity;
+ for(const base of bases){
+  const choices=steps.map(up=>{
+   if(!up&&side===0)return [0];
+   const offsets=[up||12,up-12].filter(n=>base+n>=lo&&base+n<=hi);
+   if(side===1)return offsets.filter(n=>n>0);
+   if(side===2)return offsets.filter(n=>n<0);
+   if(side===0)return offsets.sort((a,b)=>Math.abs(a)-Math.abs(b)).slice(0,1);
+   return offsets;
+  });
+  if(!degrees.every(d=>choices[d-1].length))continue;
+  // Prefer a complete two-sided range over a tonic against the edge.
+  const score=degrees.reduce((sum,d)=>sum+(side===0?Math.abs(choices[d-1][0]):-choices[d-1].length),0);
+  if(score<cost){best={base,choices};cost=score;}
+ }
+ return best;
+}
 const cadenceNames=['大调终止','小调终止','大调未解决 ii–V','小调未解决 iiø–V'];
 const cadenceSyms=['ii7 – V7 – Imaj7','iiø7 – V7 – i7','ii7 – V7（停属）','iiø7 – V7（停属）'];
 const cadenceBuild=[[[2,6],[7,5],[0,4]],[[2,7],[7,5],[0,6]],[[2,6],[7,5]],[[2,7],[7,5]]];
@@ -235,11 +285,16 @@ function melodySeq(pool,len){
  return out;
 }
 const offDeg={0:0,2:1,4:2,5:3,7:4,9:5,11:6};
-function keySpell(k,deg){
- const letters='CDEFGAB',steps=[0,2,4,5,7,9,11];
+function keySpell(k,deg,semitones=diatonic[deg]){
+ const letters='CDEFGAB';
  const i=(letters.indexOf(names[k][0])+deg)%7;
- const acc=((k+steps[deg])%12-steps[i]+18)%12-6;
- return letters[i]+(acc===1?'♯':acc===-1?'♭':'');
+ const acc=((k+semitones)%12-diatonic[i]+18)%12-6;
+ return letters[i]+(acc>0?'♯':'♭').repeat(Math.abs(acc));
+}
+function dictationPitchName(q,d){
+ const pattern=dictationScales[q.scale],index=pattern.degrees[d-1]-1;
+ const octaves=Math.floor(q.base/12)-1+Math.floor(('CDEFGAB'.indexOf(names[q.k][0])+index)/7);
+ return keySpell(q.k,index,pattern.notes[d-1])+(octaves+Math.floor(q.offsets[d-1]/12));
 }
 function progChordNames(q){
  return jazzProgs[q.answer].build.map(([off,shape])=>keySpell(q.k,offDeg[off])+suffix[shape]).join(' – ');
@@ -325,18 +380,42 @@ function newTask(id,k,mc){
   q.title='最后一个音是第几级？';q.hint='先听主和弦，再听单音。';
   q.info='先唱稳 Do，再唱目标音 '+degreeNames[q.answer-1]+'，然后凭记忆回到 Do。';
   break;}
- case 2:case 3:case 15:{
+ case 2:case 25:{
+  q.scale=id===25?mc.scale:0;q.singleNote=id===25&&mc.length===1;
+  const pool=id===25?dictationPool(mc):mc.degrees.slice(),pattern=dictationScales[q.scale],steps=pattern.notes;
+  q.answer=q.singleNote?pick(pool):melodySeq(pool,mc.length);
+  q.indices=pool;q.opts=pool.map(d=>degreeLabel(q.scale,d));q.subs=pool.map(d=>degreeLabel(q.scale,d,true));
+  if(q.singleNote){
+   const {base,choices}=singleNotePool(k,mc);
+   q.base=q.tb=base;
+   const direction=Math.sign(pick(choices[q.answer-1]));
+   q.offsets=choices.map(options=>options.find(n=>Math.sign(n)===direction)??options[0]??null);
+   const d=q.answer,pitch=base+q.offsets[d-1];
+   q.tag='1 音 · '+singleSides[mc.side];
+   q.title='第二个音是第几级？';
+   q.hint='先听主音，再听目标音。点选音级即可作答。';
+   q.info='主音 '+midiName(base)+'，目标音 '+dictationPitchName(q,d)+'。相差 '+Math.abs(pitch-base)+' 个半音。';
+  }else{
+   q.offsets=steps;
+   q.base=randomBase(k,pool.map(d=>steps[d-1]),lo,hi);
+   q.tb=nearestBase(k,pattern.cue,lo,hi,q.base);
+   q.tag=mc.length+' 个等时音';
+   q.title='按顺序填入听到的音级';
+   q.hint=q.scale===CUSTOM_SCALE?'先听主音，再听写自选音组。':'先听主和弦，停顿后是听写音组。';
+   q.info='把有跳进的位置单独唱一次，再从头唱到尾。';
+  }
+  break;}
+ case 3:case 15:{
   const pool=mc.degrees.slice(),len=mc.length;
   q.answer=melodySeq(pool,len);
   q.indices=pool;q.opts=pool.map(String);q.subs=pool.map(i=>degreeNames[i-1]);
   q.base=randomBase(k,pool.map(d=>diatonic[d-1]),lo,hi);
-  if(id===2)q.tb=nearestBase(k,[0,4,7],lo,hi,q.base);
   q.tag=len+' 个等时音';
-  q.title=id===2?'按顺序填入听到的音级':'看谱唱一遍';
-  q.hint=id===2?'先听主和弦，停顿后是听写音组。':'先听起音，唱完整组，再听钢琴核对。';
+  q.title='看谱唱一遍';
+  q.hint='先听起音，唱完整组，再听钢琴核对。';
   if(id===3)q.reference=mc.reference;
   if(id===15){q.title='听完后，凭记忆唱出来';q.hint='先听完整音组，模唱后再看谱核对。';}
-  q.info=id===2?'把有跳进的位置单独唱一次，再从头唱到尾。':'可移到舒适的八度，保持音与音之间的距离。';
+  q.info='可移到舒适的八度，保持音与音之间的距离。';
   break;}
  case 4:{
   const pool=mc.types.slice(),invs=mc.inversions?[0,1,2]:[0];
@@ -467,7 +546,7 @@ function newTask(id,k,mc){
 function answerName(q,v){
  if(v==null)return '—';
  if(q.pitchMode)return midiName(v);
- if(isSeq(q))return v.map(x=>q.id===7?func[x]:q.id===19?q.opts[q.indices.indexOf(x)]:x).join(' · ');
+ if(isSeq(q))return v.map(x=>q.id===7?func[x]:q.opts[q.indices.indexOf(x)]).join(' · ');
  const i=q.indices.indexOf(v);
  return i>=0?q.opts[i]+(q.subs&&q.subs[i]?'（'+q.subs[i]+'）':''):String(v);
 }
@@ -478,12 +557,15 @@ function blockChord(pitches,duration=2.2,gap=.3){
 function drillSounds(q,variant='ask',answer=q.answer){
  if(q.findTonic)return tonicSounds(q,variant);
  const {id,k}=q,lo=q.lo,hi=q.hi;
- const tonic=q.tb!=null?chord(q.tb,0,0):chord(rootPitch(k),0,0);
+ const tonic=id===25?dictationScales[q.scale].cue.map(n=>q.tb+n):chord(q.tb??rootPitch(k),0);
  const out=[];
  const add=(pitches,duration=.88,gap=.19)=>out.push({pitches,duration,gap});
- const ref=(slow=false)=>out.push(variant==='tonic'?blockChord(tonic):blockChord(tonic,slow?1.8:1.45,.36));
- if(id>=16&&id!==20&&id!==21&&id!==23&&id!==24)return rhythmSounds(q,variant,answer);
- const degPitch=d=>q.base+diatonic[d-1];
+ const ref=(slow=false)=>{
+  if(q.singleNote||tonic.length===1)add([q.tb],slow?1.1:.75,.23);
+  else out.push(variant==='tonic'?blockChord(tonic):blockChord(tonic,slow?1.8:1.45,.36));
+ };
+ if(RHYTHM_IDS.includes(id))return rhythmSounds(q,variant,answer);
+ const degPitch=d=>q.base+(q.offsets??diatonic)[d-1];
  const keyChord=(f,inv)=>{const shape=DEG_SHAPE[f],pc=((k+diatonic[f])%12+12)%12,b=nearestBase(pc,chordOffsets(shape,inv),lo,hi,q.tb+diatonic[f]);return b==null?null:chord(b,shape,inv);};
  switch(id){
   case 0:{
@@ -503,9 +585,10 @@ function drillSounds(q,variant='ask',answer=q.answer){
    if(variant==='tonic'){ref();return out;}
    const slow=variant==='slow';
    ref(slow);add([degPitch(answer)],slow?1.15:.95,.2);return out;}
-  case 2:{
+  case 2:case 25:{
    if(variant==='tonic'){ref();return out;}
-   if(variant==='ask'||variant==='slowAsk')ref(variant==='slowAsk');
+   if(variant==='ask'||variant==='slowAsk'||(q.singleNote&&variant==='slow'))ref(variant!=='ask');
+   if(q.singleNote){add([degPitch(answer)],variant==='slow'?1.15:.95,.2);return out;}
    const step=variant==='slow'||variant==='slowAsk'?.95:.62,seq=variant==='other'?answer:q.answer;
    for(const d of seq||[]){if(d==null)continue;add([degPitch(d)],step*.86,step*.14);}
    return out;}

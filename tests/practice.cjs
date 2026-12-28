@@ -1,5 +1,5 @@
 // Local oscillator input exercises the same analyser as the Android microphone.
-require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,checkWidth})=>{
+require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,checkWidth,snap})=>{
  await fn(()=>{
   window.inputs=[];
   Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
@@ -20,11 +20,12 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
    return {count:cards.length,visible:cards.every(b=>b.getBoundingClientRect().bottom<=innerHeight+1),
     clipped:cards.filter(b=>b.scrollWidth>b.clientWidth+1).map(b=>b.innerText)};
   });
-  assert.equal(layout.count,24);
+  assert.equal(layout.count,25);
   assert.deepEqual(layout.clipped,[]);
-  if(width>=844)assert(layout.visible,'The whole catalog should fit on a wide phone');
+  assert(layout.visible,'The whole catalog should fit on a wide phone');
  }
  await resize(844,355);
+ await snap('catalog-wide');
  await act('tool:piano');
  assert.equal(await page.locator('#pocket [data-note]').count(),25);
  const range=()=>page.locator('#pitch-range').textContent();
@@ -74,11 +75,62 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
  await press('undo');assert.match(await name(),/四分音符/);
  await historyBack();
  await act('tool:tuner');
- await page.waitForFunction(()=>document.querySelector('#tune-note')?.textContent==='A4');
- await historyBack();
  const stopped=async()=>assert(await fn(()=>inputs.every(i=>i.stream.getAudioTracks()[0].readyState==='ended')));
- await stopped();
+ const checkIcons=async()=>{
+  assert(await page.locator('.mic-dock').evaluate(dock=>{
+   const style=getComputedStyle(dock);
+   return style.borderTopWidth==='0px'&&style.boxShadow==='none'&&
+    (style.backgroundColor==='rgba(0, 0, 0, 0)'||style.backgroundColor===getComputedStyle(app).backgroundColor);
+  }),'No divider between the page and microphone controls');
+  const buttons=await page.locator('.mic-dock button').evaluateAll(nodes=>nodes.map(b=>({
+   text:b.textContent.trim(),name:b.getAttribute('aria-label'),icon:b.querySelector('svg')?.clientWidth,
+   width:b.offsetWidth,height:b.offsetHeight,radius:getComputedStyle(b).borderRadius
+  })));
+  assert(buttons.length===1||buttons.length===3);
+  for(const b of buttons){
+   assert.equal(b.text,'');assert(b.name&&b.icon>=18);
+   assert.equal(b.radius,'50%');assert.equal(b.width,b.height);
+   assert.equal(b.width,buttons[0].width);assert(b.width>=48&&b.width<=52);
+  }
+ };
+ const hold=async selector=>{
+  await checkIcons();
+  const {x,y,width,height}=await page.locator(selector).boundingBox();
+  assert(Math.abs(x+width/2-page.viewportSize().width/4)<1&&y+height>310,'Microphone at quarter width '+selector);
+  await page.mouse.move(x+width/2,y+height/2);await page.mouse.down();
+ };
+ const portraitMic=async()=>{
+  await checkIcons();
+  const mic=page.locator('.hold-mic'),box=await mic.boundingBox();
+  const {width,height}=page.viewportSize();
+  assert(Math.abs(box.x+box.width/2-width/2)<1);
+  assert(box.y+box.height<=height&&box.y+box.height>height-50);
+  assert(await mic.evaluate(b=>{
+   const rect=b.getBoundingClientRect();
+   const center=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+   const left=document.querySelector('.sing-answer'),right=document.querySelector('[data-act=sing-next]');
+   const end=document.querySelector('.pitch-monitor,#listen-msg').getBoundingClientRect().bottom;
+   return b.contains(center)&&end<=b.parentElement.getBoundingClientRect().top&&
+    (!left||(left.getBoundingClientRect().right<rect.left&&right.getBoundingClientRect().left>rect.right));
+  }));
+ };
+ assert.equal(await fn(()=>inputs.length),0);
+ await hold('#listen');
+ await page.waitForFunction(()=>document.querySelector('#tune-note')?.textContent==='A4');
+ await page.mouse.move(5,5);await page.mouse.up();await stopped();
+ assert.equal(await page.locator('#tune-note').textContent(),'A4');
+ await snap('tuner-wide');
+ await resize(390,844);await portraitMic();await snap('tuner-portrait');
+ await resize(844,355);
+ await page.locator('#listen').focus();await page.keyboard.down('Space');
+ await page.waitForFunction(()=>inputs.length===2);
+ await page.keyboard.up('Space');await stopped();
+ await hold('#listen');await fn(()=>window.dispatchEvent(new Event('blur')));
+ await stopped();await page.mouse.up();
+ await historyBack();
+ const touch=await page.context().newCDPSession(page);
  for(const id of [3,13,15,23]){
+  const initial=await fn(()=>inputs.length);
   await act('start:'+id);
   await page.waitForFunction(()=>session?.seen);
   if(id===3){
@@ -94,7 +146,8 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
     assert.equal(await fn(()=>session.q.uid),uid);
    }
   }
-  await fn(()=>hush());
+  assert.equal(await fn(()=>inputs.length),initial);
+  await hold('#mic-toggle');
   await page.waitForFunction(()=>document.getElementById('live-note')?.textContent==='A4');
   assert.match(await page.locator('#live-hz').textContent(),/44[01]\.|439\./);
   await fn(()=>inputs.at(-1).osc.frequency.value=329.63);
@@ -105,12 +158,75 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
   });
   assert(await hasTrace());
   await checkWidth('live pitch '+id);
+  assert.equal(await page.locator('#mic-toggle').getAttribute('aria-pressed'),'true');
+  if(id===3){
+   await snap('monitor-live');
+   const {labels,extended,aligned}=await fn(()=>{
+    const canvas=document.getElementById('pitch-trace').cloneNode();
+    canvas.removeAttribute('id');canvas.style.cssText='width:320px;height:125px;position:fixed';
+    document.body.append(canvas);
+    const ctx=canvas.getContext('2d'),ticks=[];
+    ctx.fillText=(text,x,y)=>ticks.push([text,x,y]);
+    const plot=pitchTrace(canvas,[60,71]);
+    plot.paint(100);
+    const labels=ticks.splice(0).sort((a,b)=>a[2]-b[2]);
+    const solo=pitchTrace(canvas,[60]);
+    solo.push(100,hzFor(48));solo.paint(100);
+    const aligned=ticks.splice(0).map(t=>t[0]);
+    solo.push(180,hzFor(52));solo.paint(180);
+    const extended=ticks.map(t=>t[0]);
+    canvas.remove();
+    return {labels,extended,aligned};
+   });
+   assert.deepEqual(labels.map(([name])=>name),await fn(()=>numberRange(58,73).reverse().map(midiName)));
+   for(let i=1;i<labels.length;i++)assert.equal(labels[i][2]-labels[i-1][2],7);
+   assert(aligned.includes('C3')&&!aligned.includes('C4'));
+   assert(extended.includes('E3')&&extended.includes('C3'));
+  }
+  await page.mouse.up();await stopped();await wait(90);
+  assert(await hasTrace(),'Preserve the trace after releasing the microphone');
+  assert.equal(await page.locator('#live-note').textContent(),'E4');
+  await resize(390,844);await portraitMic();await snap('portrait-'+id);
+  await resize(844,355);
+  if(id===3){
+   await act('notation');assert(await hasTrace());
+   for(const width of [320,390]){
+    await resize(width,width===320?630:844);
+    await checkWidth('Portrait monitor');
+    await portraitMic();
+    assert(await hasTrace());
+    await snap('mic-'+width);
+   }
+   await resize(844,355);
+   await act('notation');await act('notation');
+  }
   await act('hear:correct');await page.waitForFunction(()=>!!playingBtn);
-  await page.waitForFunction(()=>document.getElementById('mic-status')?.textContent==='钢琴播放中');
+  await page.waitForFunction(()=>document.getElementById('mic-status')?.textContent==='示范中');
+  await checkIcons();
+  assert(await fn(()=>document.querySelector('.sing-answer .play path').getAttribute('d')===paths.stop));
   assert(await hasTrace(),'The singer’s line should remain visible during comparison');
   if(id===15)assert.equal(await page.locator('.recall-score .score').count(),1);
+  await stopped();
+  const count=await fn(()=>inputs.length);
   await act('sing-next');assert.equal(await fn(()=>session.answered),1);
-  await historyBack();await stopped();
+  await act('settings');await historyBack();
+  assert.equal(await page.locator('#mic-toggle').getAttribute('aria-pressed'),'false');
+  assert.equal(await fn(()=>inputs.length),count);
+  await touch.send('Emulation.setSafeAreaInsetsOverride',{insets:{bottom:34}});
+  await resize(390,844);await portraitMic();
+  const {x,y,width,height}=await page.locator('#mic-toggle').boundingBox();
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+width/2,y:y+height/2}]});
+  await page.waitForFunction(()=>document.querySelector('#mic-toggle').ariaPressed==='true');
+  await page.waitForFunction(()=>document.querySelector('#live-note').textContent==='A4');
+  await portraitMic();
+  if(id===3)await snap('portrait-live');
+  assert.equal(await fn(()=>inputs.length),count+1);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await stopped();
+  await touch.send('Emulation.setSafeAreaInsetsOverride',{insets:{bottom:0}});
+  await resize(844,355);await stopped();
+  assert(await hasTrace(),'Keep the trace when rotating the phone');
+  await historyBack();
  }
  await act('start:19');await page.waitForFunction(()=>session.seen);
  assert.equal(await page.locator('#answers .options button .rh-icon').count(),7);

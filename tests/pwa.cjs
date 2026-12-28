@@ -58,7 +58,7 @@ async function test() {
     await page.goto('about:blank');
     const offline = await page.goto(url + '?offline');
     assert(offline.fromServiceWorker());
-    assert.equal(await page.locator('.mcard').count(), 24);
+    assert.equal(await page.locator('.mcard').count(), 25);
     assert.equal(await page.evaluate(async () => {
       const ctx = new OfflineAudioContext(2,44100,44100);
       const decoded = await Promise.all(pianoSamples().map(s => loadSample(ctx, s)));

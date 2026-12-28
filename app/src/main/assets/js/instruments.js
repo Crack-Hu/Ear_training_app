@@ -329,7 +329,7 @@ function mountWarmup(body){
   <div class="tool-fields vocal-fields">
    ${instrumentSelect('phrase','音型',warmupPatterns.map(([name],i)=>[i,name]),0)}
    ${instrumentSelect('start-note','起音',pitchOptions(36,84),60)}
-   <label class="tool-field wide" id="custom-phrase" hidden>简谱 · 8 是高音 Do，0 是休止<input type="text" maxlength="48" value="1358531" inputmode="numeric" autocomplete="off" id="phrase-input"></label>
+   <label class="tool-field wide" id="custom-phrase" hidden>简谱 · 8 高音，0 休止<input type="text" maxlength="48" value="1358531" inputmode="numeric" autocomplete="off" id="phrase-input"></label>
    <div class="wide" id="vocal-keys"></div>
    ${instrumentSelect('move','每组移调', [['up','逐半音升'],['down','逐半音降'],['back','升后返回']],'up')}
    ${instrumentSelect('distance','移调范围',numberRange(0,12).map(n=>[n,n?n+' 个半音':'不移调']),3)}
@@ -402,50 +402,39 @@ function tuningFor(freq,a4=440){
  const midi=69+12*Math.log2(freq/a4),note=Math.round(midi);
  return {note,cents:Math.round(100*(midi-note))};
 }
-function mountTuner(body){
- const $=id=>body.querySelector('#'+id);
- body.innerHTML=`<div class="hero tool-hero tuner">
-  <span class="tag" id="tune-hint">等待调音</span><strong id="tune-note">—</strong><p id="tune-hz">— Hz</p>
-  <div class="gauge"><span id="needle" hidden></span></div>
-  <div class="between gauge-label"><span>−50</span><span>0 音分</span><span>+50</span></div>
-  </div>
-  <button class="big" id="listen"></button>
-  <p class="tool-note" id="listen-msg" role="status"></p>
-  <div class="tool-fields">
-   ${instrumentSelect('standard','标准音 A4',numberRange(430,450).map(n=>[n,n+' Hz']),440)}
-   ${instrumentSelect('reference','参考音',pitchOptions(36,96),69)}
-   <button class="wide pale" id="play-ref"></button>
-  </div>`;
- let stream,source,analyser,frame,serial=0,busy=false;
- const listen=$('listen'),message=$('listen-msg'),reference=$('play-ref');
- const hint='调音已暂停。声音只在本机分析。';
- function show(freq){
-  $('needle').hidden=!freq;
-  if(!freq){
-   $('tune-hint').textContent=stream?'请持续唱或弹一个音':'等待调音';
-   $('tune-note').textContent='—';$('tune-hz').textContent='— Hz';return;
-  }
-  const {note,cents}=tuningFor(freq,+$('standard').value);
-  $('tune-note').textContent=midiName(note);
-  $('tune-hz').textContent=freq.toFixed(1)+' Hz';
-  $('tune-hint').textContent=(Math.abs(cents)<=5?'音准正确':cents<0?'偏低':'偏高')+' · '+(cents>0?'+':'')+cents+' 音分';
-  $('needle').style.left=(50+cents)+'%';
+// Each pointer/key hold owns a single capture. Permission can arrive after release.
+function mountMicrophone(button,period,onState,onSample){
+ let stream,source,analyser,frame,serial=0,held=null;
+ button.innerHTML=ic('i3',23);
+ function display(state,reason=''){
+  const labels={pending:'正在连接麦克风',on:'松开结束收音',off:'按住收音',error:'按住重试收音'};
+  button.ariaLabel=labels[state];
+  button.classList[held!==null?'add':'remove']('running');
+  button.ariaPressed=String(held!==null);
+  onState(state,reason);
  }
- function stop(){
-  serial++;busy=false;cancelAnimationFrame(frame);releaseKey();
-  if(stream)for(const track of stream.getTracks())track.stop();
+ function stop(reason=''){
+  held=null;
+  window.removeEventListener('blur',suspend);
+  window.removeEventListener('pointerup',release);
+  window.removeEventListener('pointercancel',release);
+  serial++;cancelAnimationFrame(frame);
+  stream?.getTracks().forEach(track=>{track.onended=null;track.stop();});
   source?.disconnect();analyser?.disconnect();source=stream=analyser=null;
-  listen.innerHTML=ic('i3',19)+'开始调音';listen.classList.remove('running');
-  reference.disabled=false;message.textContent=hint;show(null);
+  display(reason?'error':'off',reason);
  }
- async function start(){
-  if(busy){stop();return;}
-  if(!navigator.mediaDevices?.getUserMedia){
-   message.textContent='当前页面无法使用麦克风。可以先播放参考音，或在支持麦克风的安全页面中打开。';return;
-  }
-  releaseKey();busy=true;const ticket=++serial;
-  listen.innerHTML=ic('stop',18)+'取消';listen.classList.add('running');
-  reference.disabled=false;message.textContent='正在连接麦克风…';
+ function suspend(){if(held!==null)stop();}
+ function release(event){if(event.pointerId===held)suspend();}
+ async function start(id){
+  if(held!==null||document.hidden)return;
+  held=id;
+  window.addEventListener('blur',suspend);
+  window.addEventListener('pointerup',release);
+  window.addEventListener('pointercancel',release);
+  hush();
+  if(!navigator.mediaDevices?.getUserMedia){stop('当前页面无法使用麦克风。');return;}
+  const ticket=++serial;
+  display('pending');
   try{
    const ctx=audioContext();
    if(ctx.state!=='running')await ctx.resume();
@@ -457,28 +446,83 @@ function mountTuner(body){
     return;
    }
    stream=input;
-   stream.getAudioTracks()[0].onended=()=>{if(serial===ticket)stop();};
+   stream.getAudioTracks()[0].onended=()=>{if(serial===ticket)stop('麦克风已断开。');};
    source=ctx.createMediaStreamSource(stream);analyser=ctx.createAnalyser();
    analyser.fftSize=ctx.sampleRate>64000?8192:4096;
    source.connect(analyser);
-   listen.innerHTML=ic('stop',18)+'停止调音';
-   reference.disabled=false;
-   message.textContent='指针在左边表示偏低，在右边表示偏高。对准中线即可。';
    const samples=new Float32Array(analyser.fftSize);
-   let last=-100;
+   function readPitch(){
+    analyser.getFloatTimeDomainData(samples);
+    return estimatePitch(samples,ctx.sampleRate);
+   }
+   let last=-Infinity;
    function update(now){
     if(serial!==ticket)return;
-    if(now-last>=75){
-     last=now;analyser.getFloatTimeDomainData(samples);show(previewVoice?null:estimatePitch(samples,ctx.sampleRate));
-    }
+    if(now-last>=period){last=now;onSample(now,readPitch,ctx);}
     frame=requestAnimationFrame(update);
    }
-   update(0);
+   display('on');update(performance.now());
   }catch(e){
    if(serial!==ticket)return;
-   stop();
-   message.textContent=e.name==='NotAllowedError'?'未获麦克风权限。可在系统或浏览器设置中允许，也可以直接听参考音。':'未能读取麦克风，请检查设备是否可用。仍可播放参考音。';
+   if(e.name==='NotAllowedError'){
+    stop('未获麦克风权限，请在系统或浏览器设置中允许。');
+   }else stop('未能连接麦克风，请检查设备。');
   }
+ }
+ button.onpointerdown=e=>{
+  if(e.button!==0||e.isPrimary===false||held!==null)return;
+  e.preventDefault();
+  if(e.isTrusted)button.setPointerCapture?.(e.pointerId);
+  return start(e.pointerId);
+ };
+ button.onpointerup=button.onpointercancel=button.onlostpointercapture=release;
+ button.oncontextmenu=e=>e.preventDefault();
+ button.onkeydown=e=>{
+  if(e.key!==' '&&e.key!=='Enter')return;
+  e.preventDefault();
+  if(!e.repeat)return start(e.key);
+ };
+ button.onkeyup=e=>{if(e.key===held){e.preventDefault();suspend();}};
+ button.onblur=()=>{if(typeof held==='string')suspend();};
+ display('off');
+ return suspend;
+}
+function mountTuner(body){
+ const $=id=>body.querySelector('#'+id);
+ body.innerHTML=`<div class="hero tool-hero tuner">
+  <span class="tag" id="tune-hint">等待调音</span><strong id="tune-note">—</strong><p id="tune-hz">— Hz</p>
+  <div class="gauge"><span id="needle" hidden></span></div>
+  <div class="between gauge-label"><span>−50</span><span>0 音分</span><span>+50</span></div>
+  </div>
+  <div class="tool-fields">
+   ${instrumentSelect('standard','标准音 A4',numberRange(430,450).map(n=>[n,n+' Hz']),440)}
+   ${instrumentSelect('reference','参考音',pitchOptions(36,96),69)}
+  </div>
+  <button class="pale" id="play-ref"></button>
+  <p class="tool-note" id="listen-msg" role="status"></p>
+  <div class="dock mic-dock"><button type="button" class="circle hold-mic" id="listen"></button></div>`;
+ let listening=false;
+ const listen=$('listen'),message=$('listen-msg'),reference=$('play-ref');
+ const hint='松开保留读数。声音仅在本机分析。';
+ function show(freq){
+  $('needle').hidden=!freq;
+  if(!freq){
+   $('tune-hint').textContent=listening?'请持续唱或弹一个音':'等待调音';
+   $('tune-note').textContent='—';$('tune-hz').textContent='— Hz';return;
+  }
+  const {note,cents}=tuningFor(freq,+$('standard').value);
+  $('tune-note').textContent=midiName(note);
+  $('tune-hz').textContent=freq.toFixed(1)+' Hz';
+  $('tune-hint').textContent=(Math.abs(cents)<=5?'音准正确':cents<0?'偏低':'偏高')+' · '+(cents>0?'+':'')+cents+' 音分';
+  $('needle').style.left=(50+cents)+'%';
+ }
+ function onState(state,reason){
+  listening=state==='on';
+  message.textContent=reason?reason+'仍可播放参考音。':state==='pending'?'正在连接麦克风…':
+   listening?'指针在左边表示偏低，在右边表示偏高。对准中线即可。':hint;
+  reference.disabled=listening||state==='pending';
+  if(listening)show(null);
+  else if($('tune-note').textContent==='—')$('tune-hint').textContent='等待调音';
  }
  const refHz=()=>hzFor(+$('reference').value,+$('standard').value);
  function updateRef(){
@@ -498,9 +542,6 @@ function mountTuner(body){
    node.start(t);node.stop(t+1.5);previewVoice={node,vol};
   }catch(e){toast('无法播放参考音，请检查音频设备。');}
  };
- listen.onclick=start;body.onchange=updateRef;
- let resumeListening=false;
- function suspend(){resumeListening=busy;stop();}
- suspend.resume=()=>{if(resumeListening&&!busy){resumeListening=false;start();}};
- stop();updateRef();start();return suspend;
+ body.onchange=updateRef;updateRef();
+ return mountMicrophone(listen,75,onState,(_,readPitch)=>show(previewVoice?null:readPitch()));
 }

@@ -15,6 +15,14 @@ const swingFeel=[0.6,2/3,0.7];
 const swingFeelNames=['轻摇摆 6:4','中摇摆 2:1','重摇摆 7:3'];
 const swingTapRatios=[0.5,...swingFeel];
 const swingTapNames=['平直 1:1',...swingFeelNames];
+// Both limits are in milliseconds. Standard preserves the original 95 ms
+// mean and 1.9× worst-gap limit for integer timing errors.
+const tapLevels=[
+  {name:'宽松',mean:130,max:247},
+  {name:'标准',mean:95,max:180},
+  {name:'严格',mean:50,max:95},
+  {name:'精准',mean:30,max:57}
+];
 const swingCells=[
   {name:'长短两音',desc:'拍头 + 后一音',fn:r=>[0,r]},
   {name:'三连音',desc:'一拍三等分',fn:r=>[0,1/3,2/3]},
@@ -34,6 +42,7 @@ function pickPattern(pool,len=4){
 function makeRhythm(q,mc){
   const id=q.id;
   q.beat=beatPitch(q.lo,q.hi);
+  if(tap(q))q.precision=mc.precision;
   if(id===22){
     q.bpm=mc.bpm;q.swingIdx=mc.swing;q.ratio=swingTapRatios[mc.swing];
     q.swingCells=pickPattern(mc.cells.slice(),4);
@@ -140,7 +149,8 @@ function tapTargets(q){
   return {gaps:ms.slice(1).map((t,i)=>Math.round(t-ms[i])),count:ms.length};
 }
 function tappingPanel(q){
-  const {gaps}=tapTargets(q),tol=95,total=gaps.length+1;
+  const {gaps,count:total}=tapTargets(q),level=tapLevels[q.precision];
+  const hint='共 '+total+' 下 · '+level.name+' · 平均偏差 ≤ '+level.mean+' 毫秒';
   return `<style>
     .rh-panel{margin:10px 0}
     .rh-panel .rh-top{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:8px;min-height:44px}
@@ -154,14 +164,14 @@ function tappingPanel(q){
     .swing-board div{padding:8px 2px;border-radius:12px;background:var(--tint);color:var(--accent)}
     .swing-board small{display:block;font-size:11px;color:inherit}.swing-board b{display:block;font-size:14px;line-height:1.5}
   </style>
-  <section class="rh-panel" data-gaps="${gaps}" data-tolerance="${tol}" data-total="${total}">
+  <section class="rh-panel" data-gaps="${gaps}" data-hint="${hint}">
     <div class="rh-top">
       ${q.id===16?`<button class="pale rh-pace" type="button" onclick="rhythmPace(this,${q.bpm})"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 1L13 7L2 13Z"/></svg>听四拍定速</button>`:'<span class="label">模拍区 · 第一下开始计时</span>'}
       <button type="button" class="text" style="min-width:66px" onclick="rhythmReset(this.closest('.rh-panel'))">重新拍</button>
     </div>
     <button class="rh-pad" type="button" onpointerdown="rhythmHit(event,this)" onclick="if(event.detail===0)rhythmHit(event,this)" oncontextmenu="return false">
       <strong>点这里拍</strong><span class="rh-line"><i></i></span>
-      <small>共 ${total} 下，第一下开始计时</small>
+      <small>${hint}</small>
     </button>
   </section>`;
 }
@@ -177,7 +187,16 @@ function rhythmReset(panel){
   panel._rhRun=null;
   panel.querySelector('strong').textContent='点这里拍';
   panel.querySelector('.rh-line i').style.width='0';
-  panel.querySelector('.rh-pad small').textContent='共 '+(panel.dataset.total||2)+' 下，第一下开始计时';
+  panel.querySelector('.rh-pad small').textContent=panel.dataset.hint;
+}
+function judgeTaps(errors,precision){
+  const level=tapLevels[precision],absolute=errors.map(Math.abs);
+  const mean=Math.round(absolute.reduce((a,b)=>a+b,0)/absolute.length);
+  const worst=Math.max(...absolute),pos=absolute.indexOf(worst);
+  const ok=mean<=level.mean&&worst<=level.max;
+  const detail=level.name+' · 平均偏差 '+mean+' 毫秒（≤ '+level.mean+'）'
+    +(worst?'。第 '+(pos+2)+' 下'+(errors[pos]>0?'偏晚 ':'偏早 ')+worst+' 毫秒（≤ '+level.max+'）。':'。每次间隔都准确。');
+  return {ok,detail};
 }
 function rhythmHit(event,button){
   if(event.type==='pointerdown'){if(event.isPrimary===false||event.button!==0)return;event.preventDefault();}
@@ -203,11 +222,7 @@ function rhythmHit(event,button){
   button.querySelector('.rh-line i').style.width=100*count/total+'%';
   if(count===total){
     run.finished=true;
-    const errors=run.errors.map(Math.abs);
-    const mean=Math.round(errors.reduce((a,b)=>a+b,0)/errors.length);
-    const worst=Math.max(...errors),pos=errors.indexOf(worst),tolerance=Number(panel.dataset.tolerance);
-    const ok=mean<=tolerance&&worst<=tolerance*1.9;
-    const detail='拍击间隔平均偏差 '+mean+' 毫秒。'+(worst?'第 '+(pos+2)+' 下'+(run.errors[pos]>0?'偏晚 ':'偏早 ')+worst+' 毫秒。':'每次间隔都准确。');
+    const {ok,detail}=judgeTaps(run.errors,q.precision);
     submitTap(ok,detail);
   }
 }

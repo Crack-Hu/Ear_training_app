@@ -26,7 +26,7 @@ const context={
  console,assert,getComputedStyle:()=>({getPropertyValue:()=>'#f7f8f5'}),
  document:{documentElement:{dataset:{}},addEventListener:noop,getElementById:()=>el,
   body:{classList:{remove:noop,add:noop}},querySelectorAll:()=>[],querySelector:()=>el},
- window:{matchMedia:()=>({matches:false,addEventListener:noop}),addEventListener:noop,scrollTo:noop},
+ window:{matchMedia:()=>({matches:false,addEventListener:noop}),addEventListener:noop,removeEventListener:noop,scrollTo:noop},
  localStorage:{getItem:()=>null},history:{replaceState:noop,pushState:noop},clearTimeout:noop
 };
 // A process restart can happen before WebView has flushed its localStorage.
@@ -52,7 +52,7 @@ function run(){
  assert.equal(document.documentElement.dataset.mode,'light');
  const dialog=appearance.sheet();
  assert.deepEqual(Array.from(dialog.matchAll(/data-theme="([a-z]+)"/g),m=>m[1]),['mint','blue','purple','orange']);
- assert.equal(menuHtml.match(/data-act="start:/g).length,24);
+ assert.equal(menuHtml.match(/data-act="start:/g).length,25);
  assert.equal(menuHtml.match(/data-act="tool:/g).length,4);
  for(const id of ['piano','metronome','vocal','tuner'])assert(menuHtml.includes('data-act="tool:'+id+'"'));
  const keys=instrumentKeys(48,72,[48,52,55],48);
@@ -201,6 +201,48 @@ function run(){
  assert.equal(octaveShift(60,72),-12);
  assert.equal(octaveShift(72.2,60),12);
  console.log('Passed tonic, metronome, dot and tuplet checks');
+ const modal={...DEFAULTS[25],octave:4};
+ assert.equal(validateCfg(25,modal),'');
+ assert(validateCfg(2,{...DEFAULTS[2],length:1}));
+ for(const invalid of [{scale:-1},{scale:12},{custom:[]},{custom:[0,12]},{custom:[0,0]},{side:4},{octave:1},{length:0},{length:9},{lo:60,side:2}]){
+  assert(validateCfg(25,{...modal,...invalid}));
+ }
+ const single=newTask(25,0,modal);
+ assert.deepEqual(drillSounds(single,'tonic')[0].pitches,[60]);
+ assert.deepEqual([3,6].map(d=>drillSounds(single,'other',d)[0].pitches[0]),[64,57]);
+ assert.equal(dictationPitchName(single,6),'A3');
+ assert.deepEqual(singleNotePool(0,{...modal,side:3}).choices[5],[9,-3]);
+ assert.equal(singleNotePool(0,{...modal,octave:-1,lo:60,hi:84}).base,72);
+ const minor=newTask(25,0,{...modal,scale:1});
+ assert.deepEqual(minor.opts,['1','2','♭3','4','5','♭6','♭7']);
+ assert.equal(dictationPitchName(minor,6),'A♭3');
+ assert.deepEqual(drillSounds(minor,'other',6)[0].pitches,[56]);
+ assert.match(scoreSVG([6],0,0,[],1,-1),/低音♭6/);
+ assert.match(scoreSVG([7],0,2,[],2),/>♮<\/text>/);
+ assert.match(scoreSVG([4],0,1,[],5),/>♯4<\/text>/);
+ for(const id of [16,17,22]){
+  assert(validateCfg(id,{...DEFAULTS[id],precision:4}));
+  for(const [i,level] of tapLevels.entries()){
+   const q=newTask(id,0,{...DEFAULTS[id],precision:i});
+   assert.equal(q.precision,i);
+   assert(judgeTaps([level.mean,-level.mean,level.mean],i).ok);
+   assert(!judgeTaps([level.mean+1,-level.mean-1,level.mean+1],i).ok);
+   assert(judgeTaps([0,-level.max,0],i).ok);
+   assert(!judgeTaps([0,level.max+1,0],i).ok);
+  }
+ }
+ assert.deepEqual(tapLevels.map((_,i)=>judgeTaps([70,-70,70],i).ok),[true,true,false,false]);
+ console.log('Passed modal direction, scale spelling, register and tap tolerance boundaries');
+ for(const [scale,options] of [[7,'1 2 3 5 6'],[8,'1 ♭3 4 5 ♭7'],[9,'1 2 ♭3 3 5 6'],[10,'1 ♭3 4 ♭5 5 ♭7'],[CUSTOM_SCALE,'3 6']]){
+  const q=newTask(25,0,{...modal,scale});
+  assert.equal(q.opts.join(' '),options);
+  const pitches=q.indices.map(d=>drillSounds(q,'other',d)[0].pitches[0]);
+  if(scale===CUSTOM_SCALE)assert.deepEqual(pitches,[64,57]);
+  else assert.deepEqual(pitches.map(n=>n%12),bluesScales[10-scale].notes.slice(0,-1));
+ }
+ const alternating=scoreSVG([3,4,3,4],0,2,[],9);
+ assert.equal(alternating.match(/>♮<[/]text>/g).length,2);
+ assert.equal(alternating.match(/>♭<[/]text>/g).length,2);
  const pc=p=>((p%12)+12)%12;
  const triad=(p,k,t,i)=>{
     const shape=[[0,4,7],[0,3,7],[0,3,6],[0,4,8]][t];
@@ -249,6 +291,25 @@ function run(){
         if([1,2].includes(id))assert.equal(check('tonic').flat().join(),events[0].join());
         if(id===3)assert.equal(check('first').flat().join(),String(m[0]));
     }
+    if(id===25){
+      const {notes:steps,cue}=dictationScales[mc.scale],seq=[ans].flat();
+      assert.equal(seq.length,mc.length);
+      assert.equal(events.length,seq.length+1);
+      assert.equal(pc(q.base),k);
+      assert.deepEqual(events[0],q.singleNote?[q.base]:cue.map(n=>n+q.tb));
+      assert.deepEqual(check('tonic')[0],events[0]);
+      assert.deepEqual(check('correct'),events.slice(1));
+      assert.deepEqual(check('slow').slice(-seq.length),events.slice(1));
+      for(const [i,d] of seq.entries()){
+       assert(dictationPool(mc).includes(d));
+       const offset=events[i+1][0]-q.base;
+       assert.equal(pc(offset),steps[d-1]);
+       if(!q.singleNote)assert.equal(offset,steps[d-1]);
+       else if(mc.side===1)assert(offset>0);
+       else if(mc.side===2)assert(offset<0);
+      }
+      assert.doesNotMatch(score(q),/undefined|NaN/);
+    }
     if(id===4){
        const inv=triad(p,k,ans,mc.inversions?null:0);
        assert.equal(check('split').flat().join(),p.join());assert.equal(check('bass').flat().join(),String(p[0]));
@@ -286,8 +347,8 @@ function run(){
       const keys=shared.concat(good,miss);
       assert(keys.every(n=>n>=first&&n<=last));
       assert.equal(new Set(keys).size,keys.length);
-      const target=rows=>isSeq(q)?rows.slice(-ans.length)[i]:[1,5,8,10].includes(id)?rows.at(-1):rows.flat();
-      const context=[1,8].includes(id)?[]:shared;
+      const target=rows=>isSeq(q)?rows.slice(-ans.length)[i]:[1,5,8,10].includes(id)||q.singleNote?rows.at(-1):rows.flat();
+      const context=[1,8].includes(id)||q.singleNote?[]:shared;
       samePitches(context.concat(good),target(events));
       samePitches(context.concat(miss),target(mine));
      });
@@ -326,6 +387,11 @@ function run(){
  }
  for(const id of [0,1,2,3,4,13,14,15,24])group(id,60,72,MELODY.includes(id)?{tonic:0}:{root:0,...([0,13].includes(id)?{dir:0}:{})},20,true);
  for(let k=0;k<12;k++)for(const id of MODULE_IDS)group(id,48,84,MELODY.includes(id)?{tonic:k}:{root:k},8,true);
+ for(const custom of [ALL,[0],[1,3,4,6,7],[2,8,9,11]])group(25,48,72,{scale:CUSTOM_SCALE,custom,length:8},12,true);
+ for(let tonic=0;tonic<12;tonic++)for(let scale=0;scale<dictationScales.length;scale++){
+  for(let side=0;side<4;side++)group(25,48,84,{tonic,scale,side},3,true);
+  for(let length=2;length<=8;length++)group(25,48,84,{tonic,scale,length},2,true);
+ }
  console.log({total,checks,valid,invStat,rejected:rejected.slice(0,9),rejects:rejected.length,failed:failed.length,modules:[...new Set(failed)]});
  assert(invStat[4].every(v=>v>10)&&invStat[7].every(v=>v>10));
  assert.equal(failed.length,0);
@@ -335,7 +401,7 @@ vm.runInNewContext(js+'\n('+run.toString()+')()',context,{timeout:25000});
 
 // Stub the device and clock. These tests never access a real microphone.
 async function tunerLifecycle(){
- const fields={},node=id=>fields[id]??={classList:{add(){},remove(){}},style:{}};
+ const fields={},node=id=>fields[id]??={classList:{add(){},remove(){}},style:{},disabled:false};
  node('#standard').value='440';node('#reference').value='69';
  let requested=0,stopped=0,resolve;
  const track={stop(){stopped++}},input={getTracks:()=>[track],getAudioTracks:()=>[track]};
@@ -349,24 +415,34 @@ async function tunerLifecycle(){
    for(let i=0;i<buf.length;i++)buf[i]=.4*Math.sin(i*440*2*Math.PI/48000);
   }})};
  const suspend=mountTuner({querySelector:node}),listen=node('#listen');
+ const pointer={pointerId:7,button:0,preventDefault(){}};
+ const press=()=>listen.onpointerdown(pointer),release=()=>listen.onpointerup(pointer);
+ assert.equal(requested,0);
+ const late=press();
  assert.equal(requested,1);
- suspend();resolve(input);await Promise.resolve();
+ release();resolve(input);await late;
  assert.equal(stopped,1);
- const current=listen.onclick();
+ const current=press();
  resolve(input);await current;
  assert.equal(node('#tune-note').textContent,'A4');
+ assert.equal(node('#play-ref').disabled,true);
+ listen.onpointerup({pointerId:8});assert.equal(stopped,1);
+ release();assert.equal(stopped,2);
+ assert.equal(node('#tune-note').textContent,'A4');
  assert.equal(node('#play-ref').disabled,false);
- await listen.onclick();assert.equal(stopped,2);
- assert.equal(node('#play-ref').disabled,false);
- const next=listen.onclick();
- resolve(input);await next;suspend();suspend();assert.equal(stopped,3);
+ for(const event of ['onpointercancel','onlostpointercapture']){
+  const active=press();resolve(input);await active;listen[event](pointer);release();
+ }
+ assert.equal(stopped,4);
+ const next=press();
+ resolve(input);await next;suspend();suspend();assert.equal(stopped,5);
  navigator.mediaDevices.getUserMedia=async()=>{throw {name:'NotAllowedError'}};
- await listen.onclick();assert.match(node('#listen-msg').textContent,/未获麦克风权限/);
+ await press();assert.match(node('#listen-msg').textContent,/未获麦克风权限/);
  assert.equal(node('#play-ref').disabled,false);
  navigator.mediaDevices=null;
- await listen.onclick();assert.match(node('#listen-msg').textContent,/无法使用麦克风/);
+ await press();assert.match(node('#listen-msg').textContent,/无法使用麦克风/);
  console.log('Passed tuner start, late permission, stop, suspend, denied and unsupported microphone checks');
 }
 vm.runInNewContext(js+'\n('+tunerLifecycle.toString()+')()',{
- ...context,navigator:{},requestAnimationFrame:noop,cancelAnimationFrame:noop
+ ...context,performance,navigator:{},requestAnimationFrame:noop,cancelAnimationFrame:noop
 },{timeout:5000}).catch(e=>{console.error(e);process.exitCode=1;});

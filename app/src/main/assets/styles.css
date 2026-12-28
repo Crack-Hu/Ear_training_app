@@ -151,7 +151,7 @@ h3{font-size:16px;line-height:1.5}
 .options.dense button{font-size:15px;min-height:52px}
 .options.notes{margin-top:10px;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .options.notes button{min-height:53px;font-size:18px;padding:6px 0}
-.slots{display:grid;gap:6px;margin:7px 0 12px}
+.slots{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:6px;margin:7px 0 12px}
 .slot{border-radius:12px;font-size:18px;min-height:49px;border:1.5px dashed var(--edge);font-weight:600}
 .slot.full{border-style:solid;color:var(--accent)}
 .slot.selected{border-style:solid}
@@ -184,7 +184,10 @@ h3{font-size:16px;line-height:1.5}
 .sheet h3{margin:16px 0 9px;font-size:14px}
 .sheet .tabs button{font-size:14px}
 .sheet>.between{position:sticky;top:-12px;background:var(--card);z-index:1}
-.sheet .reset-scope{margin-top:14px;font-size:14px}
+.sheet .reset-scope{margin-left:auto;min-width:62px;font-size:13px}
+.sheet>.between h2{font-size:clamp(15px,4.4vw,18px)}
+.sheet>.between .circle{flex-shrink:0}
+.review-modes{display:none}
 .settings-error:not(:empty){position:sticky;bottom:0;background:var(--error-bg);color:var(--red);border-radius:10px;font-size:13px;padding:8px 10px;line-height:1.4}
 .exercise[data-module="19"] .slot.full:not(.selected){background:var(--tint);border-color:transparent}
 .exercise[data-module="19"] .slot.selected{background:var(--card);border-color:var(--accent)}
@@ -211,6 +214,7 @@ h3{font-size:16px;line-height:1.5}
 .ghead{margin:14px 2px 7px}
 .ghead h2{font-size:14px;color:var(--accent);letter-spacing:.6px;font-weight:750}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.melody-group [data-act="start:25"]{grid-column:1/-1}
 .mcard{background:var(--card);border:1px solid var(--line);border-radius:15px;min-height:60px;padding:8px;gap:7px;text-align:left;justify-content:flex-start;box-shadow:0 1px 2px #234a3508}
 .mcard:active{background:var(--pale)}
 .mi{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;flex-shrink:0}
@@ -248,6 +252,18 @@ h3{font-size:16px;line-height:1.5}
 .sheet .numIn{width:78px;min-height:42px;border:1.5px solid var(--line);border-radius:11px;font:inherit;font-size:16px;text-align:center;padding:0 6px;background:var(--card);color:var(--ink)}
 .sheet .card.soft{background:var(--bg);border-color:var(--line);padding:13px 14px}
 .sheet .card.soft p{line-height:1.6}
+.sheet .opts.scales,.sheet .opts.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sheet .opts.scales button,.sheet .opts.shortcuts button{font-size:13px;padding-inline:3px}
+.sheet .scale-preview{font-size:14px;font-weight:600;color:var(--accent);background:var(--bg);border-radius:11px;padding:10px 12px;text-align:center}
+.custom-scale .between small{color:var(--muted);font-size:12px}
+.sheet .opts.chromatic{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.sheet .opts.chromatic button{padding-inline:0;font-size:16px}
+.sheet .opts.shortcuts{margin-top:7px;grid-template-columns:1.3fr 1fr 1fr .75fr}
+.sheet .opts.shortcuts button{min-height:36px;font-size:12px}
+@media(max-width:350px),(orientation:landscape) and (max-width:660px){
+ .sheet .opts.scales button{font-size:12px}
+ .sheet .opts.shortcuts{grid-template-columns:1fr 1fr}
+}
 @media(max-height:700px){.exercise{padding-top:8px}.exercise h1{font-size:19px}.bar{height:50px}}
 .options.notes button small{font-size:11px;font-weight:500}
 #app.tool-page{padding:0}
@@ -413,27 +429,45 @@ h3{font-size:16px;line-height:1.5}
 
 /* Live pitch and sung exercises */
 [hidden]{display:none!important}
-.sight-label,.cue-row,.monitor-top,.monitor-foot,.mic-feedback{display:flex;align-items:center;gap:10px}
+.sight-label,.cue-row,.monitor-top,.monitor-foot{display:flex;align-items:center;gap:10px}
 .sight-label{justify-content:space-between;padding:0 4px;color:var(--accent)}
 .cue-row label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px;white-space:nowrap;min-width:0;flex:1}
 .cue-row select{color:var(--ink);background:var(--card);padding:0 5px;border:1px solid var(--line);height:42px;border-radius:12px;min-width:0;flex:1}
 .cue-row button{flex:1;min-width:0}
 .cue-row label+button{flex:0 0 auto}
 .cue-row .playing,.sing-answer.playing{background:var(--tint)}
-.singing-response{margin-top:16px}
-.pitch-monitor{color:#fff;background:var(--monitor);border-radius:21px;padding:15px 16px;font-variant-numeric:tabular-nums}
-.mic-status,.monitor-foot span{display:flex;align-items:center;gap:5px}
-.mic-status{margin-right:auto;color:#d0ede0;font-size:13px}
+.singing-response{margin-top:16px;display:flex;flex-direction:column}
+.pitch-monitor{color:#fff;background:var(--monitor);border-radius:21px;padding:15px 16px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;flex:1}
+.monitor-foot span{display:flex;align-items:center;gap:5px}
+#mic-status{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:600}
+#mic-status::before{content:"";width:8px;height:8px;border-radius:50%;background:#ffffff70}
+#mic-status.active::before{background:var(--pop);box-shadow:0 0 0 4px #ffffff17}
+.monitor-top small{font-size:11px;color:#e6f4ef}
+.monitor-top{min-height:28px}
+#live-note{margin-left:auto}
 #live-note{font-size:22px;font-weight:650}
 #live-hz{font-size:13px;color:#e4f5ee}
-#pitch-trace{display:block;width:100%;height:clamp(118px,21vh,215px);margin:10px 0}
+.trace-space{position:relative;flex:1;min-height:84px;margin:10px 0}
+#pitch-trace{position:absolute;inset:0;display:block;width:100%;height:100%}
 .monitor-foot{font-size:12px;color:#e6f4ef}
 .monitor-foot span:before{content:"";height:6px;width:14px;border-radius:3px;background:var(--target)}
 .monitor-foot span+span:before{background:var(--pop);height:3px}
 #live-offset{margin-left:auto;color:var(--pop);font-weight:600}
-.mic-feedback{justify-content:space-between;font-size:12px;color:var(--muted)}
-.mic-feedback button{flex-shrink:0}
-.singing-response .dock .pale{flex:1.05;white-space:nowrap;padding-inline:6px}
+.mic-error{font-size:13px;color:var(--red);margin:5px}
+#app{--mic-size:52px}
+.mic-dock{justify-content:center;background:var(--bg);border-top:0;box-shadow:none}
+#app .dock.mic-dock button{flex:none;width:var(--mic-size);height:var(--mic-size);min-height:var(--mic-size);border-radius:50%;padding:0}
+.mic-dock .hold-mic{background:var(--action);color:var(--on-action);touch-action:none;-webkit-touch-callout:none}
+#app .hold-mic.running{background:var(--pop);color:var(--pop-ink);transform:none;box-shadow:inset 0 0 0 2px var(--action)}
+.mic-dock svg{pointer-events:none}
+#play-ref{width:100%}
+@media(max-width:360px),(orientation:landscape) and (max-width:650px){
+ #app{--mic-size:48px}
+ .monitor-top,.monitor-foot{gap:6px}
+ .monitor-top small{font-size:10px}
+ .monitor-foot{font-size:11px}
+ #live-note{font-size:18px}
+}
 .piano-options .tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 .piano-options .tabs button{font-size:13px}
 .piano-options .pale{padding-inline:12px}
@@ -445,32 +479,34 @@ h3{font-size:16px;line-height:1.5}
  .singing-page .exercise{padding-top:3px}
  .singing-response{margin-top:8px}
  .pitch-monitor{padding-block:9px}
- #pitch-trace{height:clamp(83px,17vh,130px);margin:6px 0}
+ .trace-space{margin:6px 0}
 }
 
 /* A wide screen keeps both the question and its controls in reach. */
 @media (orientation:landscape) and (min-width:520px){
- :root{--pad:clamp(12px,2.5vw,30px);--gutter:clamp(14px,2.6vw,36px)}
+ :root{--pad:clamp(12px,2.5vw,30px);--gutter:clamp(14px,2.6vw,36px);--usable:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
  body{max-width:none;box-shadow:none;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
  #app{max-width:1440px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
  .bar{height:50px;margin:0 -6px}
- #app.home-page{display:grid;grid-template-columns:minmax(140px,20%) minmax(0,1fr);grid-template-rows:64px 1fr;column-gap:var(--gutter);align-items:start}
+ #app.home-page{display:grid;grid-template-columns:minmax(132px,19%) minmax(0,1fr);grid-template-rows:64px 1fr;column-gap:var(--gutter);align-items:start}
  .home-page .header{height:64px;position:sticky;top:0;background:var(--bg)}
- .home-page .logo{font-size:21px}
+ .home-page .logo{font-size:clamp(18px,2.45vw,21px);white-space:nowrap}
  .home-page .logo small{display:none}
  .home-page .tool-strip{grid-column:1;position:sticky;top:64px;grid-template-columns:1fr;gap:clamp(4px,2vh,16px);padding:10px}
  .home-page .tool-strip button{flex-direction:row;gap:10px;min-height:43px;justify-content:flex-start;font-size:14px}
- .home-page .catalog{grid-row:1/3;grid-column:2;display:grid;gap:6px;background:var(--bg);transform:translateZ(0);padding-top:8px}
- .home-page .group{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;align-items:start}
+ .home-page .catalog{container:catalog / inline-size;grid-row:1/3;grid-column:2;display:grid;gap:6px;background:var(--bg);transform:translateZ(0);padding-top:8px}
+ .home-page .group{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;align-items:stretch}
  .home-page .ghead{margin:0;display:grid;place-items:center;min-height:var(--row)}
  .home-page .ghead h2{font-size:13px}
- #app.home-page{--row:clamp(48px,calc((100vh - 46px) / 6),86px);padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ #app.home-page{--row:clamp(40px,calc((var(--usable) - 46px) / 6),100px);padding-bottom:calc(8px + env(safe-area-inset-bottom))}
  .home-page .grid2{gap:6px;grid-auto-rows:minmax(var(--row),auto);grid-template-columns:repeat(4,minmax(0,1fr))}
  .home-page .mcard{padding:5px;gap:5px;min-height:var(--row);border-radius:12px}
  .home-page .mi{width:26px;height:28px}
  .home-page .mt strong{font-size:clamp(12px,1.65vw,16px)}
- .home-page .mt small{font-size:11px}
- .practice-page{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);grid-template-rows:auto 1fr;column-gap:var(--gutter);min-height:100vh;min-height:100dvh}
+ .home-page .mt small{font-size:11px;text-wrap:balance}
+ .home-page .melody-group{grid-template-columns:1fr 1fr 1.26fr 1fr 1fr}
+ .melody-group [data-act="start:25"]{grid-column:auto}
+ .practice-page{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);grid-template-rows:auto 1fr;column-gap:var(--gutter);min-height:100vh;min-height:calc(100dvh - env(safe-area-inset-top))}
  .practice-page>.bar{margin-right:0;align-self:center}
  .practice-meta{align-self:center;display:flex;align-items:center;gap:10px;padding:5px 0;min-width:0}
  .practice-meta .statbar{flex:0 0 auto;margin:0;display:grid;gap:2px}
@@ -504,7 +540,28 @@ h3{font-size:16px;line-height:1.5}
  .exercise .options{margin:0;gap:8px}
  .exercise .options button{min-width:0;min-height:clamp(44px,13vh,72px);padding:6px 4px}
  .exercise .options.notes button,.exercise .options.dense button{min-height:clamp(42px,13vh,64px)}
- .slot-head .text{min-height:32px}
+ .slot-head{margin:0 0 3px}
+ .slot-head .text{min-height:34px}
+ .exercise .slots{grid-template-columns:repeat(var(--n),minmax(0,1fr));margin:0 0 10px;gap:5px}
+ .exercise .options.notes[data-count="1"]{grid-template-columns:1fr}
+ .exercise .options.notes[data-count="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .exercise .options.notes:is([data-count="6"],[data-count="11"],[data-count="12"]){grid-template-columns:repeat(6,minmax(0,1fr))}
+ .exercise .options.notes:is([data-count="9"],[data-count="10"]){grid-template-columns:repeat(5,minmax(0,1fr))}
+ .exercise .options.dense[data-count="12"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .exercise .rh-panel{margin:0}
+ .exercise .options[data-count="2"]{grid-template-columns:1fr 1fr}
+ .exercise .options[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .exercise:not(.sequence) .options[data-count="2"] button{min-height:clamp(72px,26vh,160px)}
+ .exercise:not(.sequence) .options[data-count="3"] button{min-height:clamp(64px,21vh,125px)}
+ .exercise:not(.sequence) .options[data-count="4"] button{min-height:clamp(60px,20vh,104px)}
+ .exercise:not(.sequence) .options:is([data-count="5"],[data-count="6"],[data-count="7"]) button{min-height:clamp(52px,16vh,84px)}
+ .exercise .rh-panel .rh-pad{min-height:clamp(134px,49vh,350px)}
+ .exercise .rh-panel .rh-pad strong{font-size:clamp(22px,3.1vw,33px)}
+ .exercise .rh-panel .rh-pad small{font-size:13px}
+ .exercise.sequence:not(.graded) .audio-strip .wave{display:flex}
+ .exercise.sequence:not(.graded) .audio-strip .player{min-height:clamp(66px,23vh,136px);gap:5px}
+ .exercise.sequence:not(.graded) .audio-strip .tools button{flex:1}
+ .exercise .tools button{border:1px solid var(--line)}
  .exercise .hint{margin:7px 0 0;font-size:12px}
  .exercise .piano-keys{margin:0}
  .exercise .piano-keys button:not(.black){height:clamp(126px,48vh,260px)}
@@ -520,16 +577,37 @@ h3{font-size:16px;line-height:1.5}
  .score .between button{min-height:30px}
  .exercise .score svg[role=img]{max-height:clamp(92px,31vh,202px)}
  .exercise .scoreOct{font-size:11px}
- .singing-response{margin:0}
+ /* Center the microphone at 25vw while keeping the score usable on very wide displays. */
+ .singing-page,.singing-page .exercise,.instrument[data-tool=tuner] .tool-content{
+  grid-template-columns:max(210px,30%,calc(100% - 50vw - env(safe-area-inset-left) + env(safe-area-inset-right))) minmax(0,1fr)
+ }
+ .singing-page .exercise{align-items:stretch;grid-template-rows:1fr auto}
+ /* Keep the controls in place while the score is revealed or changes notation. */
+ .singing-page .singing-prompt{contain:size;display:flex;flex-direction:column;justify-content:center;padding:0}
+ .singing-prompt .recall-score{display:contents}
+ .singing-prompt .score{display:flex;flex-direction:column;min-height:0;margin:4px 0 6px;padding-block:2px 4px}
+ .singing-prompt .score svg[role=img]{min-height:0;flex-shrink:1}
+ .singing-prompt .score .between,.singing-prompt .scoreOct,.singing-prompt .cue-row{flex:none}
+ .singing-response{grid-area:1/2/3/3;margin:0}
  .pitch-monitor{padding:12px 15px}
- #pitch-trace{height:clamp(86px,36vh,285px);margin:8px 0}
+ .trace-space{min-height:72px;margin:7px 0}
+ #app .exercise .mic-dock{grid-column:1;gap:min(5vw,12%,60px);margin-top:9px}
  .cue-row button,.cue-row select{min-height:40px;font-size:13px}
  .cue-row label{font-size:12px}
  .cue-row button{padding-inline:8px}
- #overlay{align-items:center}
- .sheet{max-width:1040px;width:96%;max-height:97vh;border-radius:20px;padding-top:4px}
- .sheet-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gutter)}
- .sheet-columns>div{min-width:0}
+ #overlay{align-items:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+ .sheet{max-width:1040px;width:96%;max-height:97vh;max-height:calc(var(--usable) - 12px);border-radius:20px;padding-top:4px}
+ .sheet:has(.sheet-columns){display:flex;flex-direction:column;overflow:hidden;padding-bottom:10px}
+ .sheet:has(.sheet-columns)>.between{flex-shrink:0;border-bottom:1px solid var(--line)}
+ .sheet:has(.sheet-columns) .settings-error{flex-shrink:0}
+ .sheet-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);min-height:0}
+ .sheet-columns>div{min-width:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding:3px 2px 8px}
+ .sheet-columns>div:first-child{padding-right:calc(var(--gutter)/2)}
+ .sheet-columns>div+div{border-left:1px solid var(--line);padding-left:calc(var(--gutter)/2)}
+ .sheet .opts:has([data-act="rngpre"]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .sheet .opts [data-act="rngpre"]{padding-inline:1px}
+ .sheet .opts:has([data-key="length"][data-id="25"]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .sheet .opts [data-key="length"][data-id="25"]{padding-inline:0}
  .sheet>.between{top:-4px}
  .sheet>.between h2{font-size:16px}
  .sheet h3{margin:8px 0}
@@ -537,11 +615,28 @@ h3{font-size:16px;line-height:1.5}
  .sheet .sel{min-height:42px}
 }
 @media(orientation:landscape) and (min-width:520px) and (max-width:760px){
- .home-page .grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
- .home-page .group{grid-template-columns:30px minmax(0,1fr);gap:5px}
+ :root{--pad:10px;--gutter:12px}
+ #app.home-page{grid-template-columns:minmax(98px,18%) minmax(0,1fr);grid-template-rows:48px 1fr;column-gap:6px}
+ .home-page .group{grid-template-columns:20px minmax(0,1fr);gap:5px}
+ .home-page .ghead h2{font-size:12px;line-height:1.2;text-align:center}
+ .home-page .grid2{gap:4px}
+ .home-page .catalog{gap:5px}
+ .home-page .mcard{flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 1px;text-align:center;border-radius:10px}
+ .home-page .mt{flex:none}
+ .home-page .mt strong{font-size:clamp(11px,1.95vw,13px);line-height:1.2}
+ .home-page .mt small{display:none}
+ .home-page .mi{width:24px;height:20px;border-radius:7px}
+ .home-page .mi svg{width:16px;height:16px}
+ .home-page .header{height:48px;gap:2px}
+ .home-page .tool-strip{top:48px;gap:6px;padding:5px}
+ .home-page .tool-strip button{gap:4px;min-height:44px;font-size:12px}
+ .home-page .tool-strip span{width:28px;height:30px;border-radius:10px}
+ .home-page .logo{font-size:16px;gap:4px;white-space:nowrap;letter-spacing:0}
+ .home-page .logo svg{width:25px;height:25px}
+ .home-page .theme-trigger{width:32px;height:36px}
  .exercise .wave i:nth-child(odd){display:none}
  .practice-meta .scope{display:none}
- .practice-meta .statbar{display:flex;flex-wrap:wrap;flex-shrink:1}
+ .practice-meta .statbar{display:flex;flex-wrap:wrap;flex-shrink:1;gap:2px 10px}
  .practice-meta .mode-switch+.statbar .tagv{display:none}
  .practice-meta:has(.finder-controls)>.mode-switch{min-width:100px}
  .practice-meta .finder-controls{gap:4px}
@@ -550,20 +645,39 @@ h3{font-size:16px;line-height:1.5}
  .practice-meta .mode-switch button{font-size:12px}
  .practice-meta .badge{font-size:11px}
 }
+@media(orientation:landscape) and (min-width:761px) and (max-width:960px){
+ .home-page .melody-group .mt small{display:none}
+ .home-page .melody-group .mcard{gap:3px;justify-content:center}
+ .home-page .melody-group .mt{flex:0 0 auto}
+ .home-page .melody-group .mt strong{font-size:clamp(12px,1.52vw,14px)}
+ .home-page .melody-group .mi{width:21px;height:25px}
+ .home-page .melody-group .mi svg{width:17px}
+ /* A notched phone can leave as little room as a compact handset. */
+ @container catalog (max-width:565px){
+  .home-page .mcard{gap:4px;padding:3px;justify-content:center}
+  .home-page .mt{flex:none}
+  .home-page .mt small{display:none}
+  .home-page .mt strong{font-size:12px}
+  .home-page .melody-group .mcard{flex-direction:column;gap:1px;padding-inline:1px}
+  .home-page .melody-group .mi{height:20px}
+ }
+}
 @media(orientation:landscape) and (max-height:365px){
- .home-page .tool-strip{gap:4px;padding:6px}
+ .home-page .tool-strip{gap:4px;padding:6px;top:48px}
  .home-page .header{height:48px}
- .home-page .tool-strip{top:48px}
  .practice-page .bar{height:44px}
  .exercise .options{gap:5px}
  .exercise .options button{min-height:40px}
  .exercise .hint{display:none}
  .pitch-monitor{padding:9px 12px}
- #pitch-trace{height:29vh;margin:4px 0}
+ .trace-space{margin:4px 0}
  .exercise .player,.exercise:has(.result) .player{min-height:62px;padding:6px}
  .exercise .player .play{width:35px;height:35px}
  .exercise .helper{margin:4px 0 6px}
  .exercise .slot{min-height:37px}
+ .exercise .slots{margin-bottom:6px}
+ .exercise .options.notes button,.exercise .options.dense button{min-height:40px}
+ .exercise .options.notes button{padding-block:3px}
  .exercise .result{padding:9px}
 }
 
@@ -581,16 +695,22 @@ h3{font-size:16px;line-height:1.5}
  .octave-bar .circle{height:40px;width:40px}
  .piano-options .pale{font-size:13px;height:46px;padding-inline:10px}
  #pocket{grid-row:2;grid-column:1/-1}
- #pocket button:not(.black){height:calc(100vh - 132px);height:calc(100dvh - 132px);min-height:124px;font-size:clamp(13px,1.7vw,19px);letter-spacing:0}
+ #pocket button:not(.black){height:calc(100vh - 135px);height:calc(100dvh - 135px - env(safe-area-inset-bottom) - env(safe-area-inset-top));min-height:124px;font-size:clamp(13px,1.7vw,19px);letter-spacing:0}
  #pocket button.black{font-size:clamp(10px,1.4vw,16px)}
- .instrument[data-tool=tuner] .tool-content{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);column-gap:var(--gutter);row-gap:10px;min-height:calc(100vh - 75px);align-content:center}
- .instrument .tuner{grid-row:1/4;margin:0;padding:clamp(16px,4vh,30px);gap:4px}
+ .instrument[data-tool=tuner] .tool-content{display:grid;grid-template-rows:auto auto auto auto;gap:10px var(--gutter);min-height:calc(var(--usable) - 66px);align-items:center;align-content:space-between}
+ .instrument .tuner{grid-area:1/2/5/3;align-self:stretch;margin:0;padding:clamp(16px,4vh,30px);gap:clamp(4px,2vh,25px);align-content:center}
+ #app [data-tool=tuner] .dock{margin:0}
+ .instrument[data-tool=tuner] .tool-fields{margin:0;gap:10px;grid-row:1;grid-column:1;align-self:end}
+ .instrument[data-tool=tuner] #listen-msg{align-self:start}
  .tuner strong{font-size:clamp(45px,13vh,80px)}
  #listen-msg{margin:0;font-size:13px;line-height:1.5}
- .instrument[data-tool=tuner] .tool-fields{margin:0;gap:10px;grid-row:3;grid-column:2}
- .instrument[data-tool=vocal] .tool-content{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);gap:10px var(--gutter);align-content:center;min-height:calc(100vh - 78px)}
+ .instrument[data-tool=vocal] .tool-content{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);gap:10px var(--gutter);align-content:center;min-height:calc(var(--usable) - 78px)}
  .instrument[data-tool=vocal] .tool-hero{padding:12px 14px;align-self:end;min-height:80px;grid-column:1}
  .vocal-fields .tool-field{min-width:0}
+ #vocal-phrase:has(b:nth-child(13)){display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px 0}
+ #vocal-phrase:has(b:nth-child(13)) b{font-size:clamp(14px,2vw,21px);padding:0}
+ .instrument #vocal-current:has(+#vocal-range:empty){white-space:normal}
+ .instrument #vocal-range:empty{display:none}
  .instrument[data-tool=vocal] .vocal-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-column:2;grid-row:1/4;gap:10px 12px;margin:0;align-self:center}
  .vocal-fields .tool-field{grid-column:auto}
  .vocal-fields .tool-field.wide{grid-column:1/-1}
@@ -599,6 +719,23 @@ h3{font-size:16px;line-height:1.5}
  #vocal-keys button:not(.black){height:clamp(78px,27vh,180px)}
  .instrument[data-tool=vocal] .dock{grid-column:1;grid-row:3;align-self:start;margin:0!important}
  .vocal-fields .cue{min-height:32px}
+ .vocal-fields #custom-phrase{grid-column:1;grid-row:2;font-size:12px}
+ .vocal-fields #custom-phrase:not([hidden])~.cue{grid-column:2;grid-row:2;align-self:end;min-height:40px}
+}
+@media(orientation:landscape) and (min-width:520px) and (max-height:370px){
+ .instrument .bar{height:44px;margin-bottom:3px}
+ .instrument[data-tool=vocal] .vocal-fields{gap:6px 10px}
+ .vocal-fields .tool-field select,.vocal-fields .tool-field input{height:36px;margin-top:2px}
+ .vocal-fields .cue,.vocal-fields .tool-field{font-size:12px}
+ .instrument[data-tool=vocal] .tool-content{gap:6px var(--gutter)}
+ .instrument[data-tool=vocal] .tool-hero{min-height:70px;padding:8px 10px;border-radius:16px;gap:4px}
+ #play-ref{min-height:40px}
+ .instrument[data-tool=tuner] .tool-content{row-gap:7px;min-height:calc(var(--usable) - 60px)}
+ .instrument .tuner{gap:4px}
+ .instrument #vocal-current,.instrument #vocal-range{font-size:11px;white-space:nowrap}
+ .instrument[data-tool=tuner] select{height:38px;margin-top:3px}
+ #listen-msg{font-size:12px}
+ #vocal-phrase b{padding:3px;font-size:18px}
 }
 @media(orientation:landscape) and (max-width:680px){
  .instrument[data-tool=piano] .tool-content{grid-template-columns:minmax(116px,1.2fr) 135px minmax(226px,2fr);gap:5px}
@@ -618,7 +755,7 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
 @media (orientation:landscape) and (min-width:520px){
  .exercise.graded{grid-template-rows:1fr auto;align-items:center}
  .graded>.prompt{grid-area:1/1/2/2;align-self:center;padding-bottom:0}
- .graded>.response{grid-area:1/2/3/3;max-height:calc(100vh - 78px);max-height:calc(100dvh - 78px);overflow-y:auto;overscroll-behavior:contain}
+ .graded>.response{grid-area:1/2/3/3;max-height:calc(100vh - 78px);max-height:calc(var(--usable) - 78px);overflow-y:auto;overscroll-behavior:contain}
  .graded>.dock{grid-area:2/1/3/2}
  .exercise .card.tip{margin:6px 0;padding:12px}
  .exercise details.tip{padding:10px 12px}
@@ -633,7 +770,7 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
  .exercise .comparison>small{font-size:11px}
  .exercise.graded .score svg[role=img]{max-height:clamp(80px,27vh,160px)}
  .exercise.graded .score .between button{min-height:26px}
- .exercise .result+.audio-strip .player{min-height:52px;flex-direction:row}
+ .exercise .result+.audio-strip .player{min-height:52px;flex-direction:row;gap:8px}
  .exercise .result+.audio-strip .wave{display:none}
  .exercise .result+.audio-strip .play{width:33px;height:33px}
  .exercise .result+.audio-strip .tools{flex-wrap:wrap}
@@ -648,7 +785,7 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
  .exercise .helper{font-size:12px;line-height:1.4}
  .exercise .prompt{padding:0}
  .exercise .options button{font-size:13px;padding:3px;min-height:38px}
- .exercise .slot-head .text{min-height:28px}
+ .exercise .slot-head .text{min-height:30px}
  .graded .prompt .result{padding:6px 10px;margin-bottom:4px}
  .exercise.graded .audio-strip .tools{margin-top:4px}
  .graded .prompt .result{padding-block:7px}
@@ -660,13 +797,22 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
  .exercise .result p{font-size:12px}
  .cue-row select,.cue-row button{min-height:36px;height:36px}
 }
+@media(orientation:landscape) and (max-width:519px){
+ #app:has(.mic-dock){padding-bottom:calc(var(--mic-size) + 26px + env(safe-area-inset-bottom))}
+ #app .mic-dock{position:fixed;transform:translateX(-50%);gap:clamp(4px,12.5vw - 40px,16px);padding:8px 50vw calc(8px + env(safe-area-inset-bottom)) 0}
+}
+@media(orientation:landscape) and (max-height:480px),(orientation:portrait){
+ .singing-prompt:has(.recall-score .score) :is(h1,.helper){display:none}
+}
 @media(orientation:portrait){
- #app.singing-page{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ #app:has(.mic-dock){padding-bottom:calc(var(--mic-size) + 30px + env(safe-area-inset-bottom))}
+ #app .mic-dock{position:fixed;transform:translateX(-50%);gap:clamp(32px,11vw,54px);padding-block:10px calc(10px + env(safe-area-inset-bottom))}
+ .singing-page{display:flex;flex-direction:column;min-height:calc(100dvh - env(safe-area-inset-top))}
+ .singing-page .exercise{display:flex;flex-direction:column;flex:1}
+ .singing-response{flex:1;max-height:50dvh}
  .singing-page .score .between button{min-height:30px}
- .singing-page .score svg[role=img]{max-height:17vh}
+ .singing-page .score svg[role=img]{max-height:clamp(68px,100dvh - 500px,17vh)}
  .singing-page .score{margin-block:7px}
- .singing-page .exercise[data-module="3"] #pitch-trace{height:clamp(95px,17vh,205px)}
- .singing-page .exercise[data-module="13"] #pitch-trace,.singing-page .exercise[data-module="23"] #pitch-trace{height:clamp(140px,30vh,300px)}
 }
 
 @media(orientation:landscape) and (max-height:325px){
@@ -677,7 +823,7 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
  .graded .prompt .result+.audio-strip .play{width:24px;height:24px}
  .graded .prompt .result+.audio-strip .play svg{width:16px}
  .graded .prompt .result p{font-size:12px}
- .graded .response{max-height:calc(100dvh - 60px)}
+ .graded .response{max-height:calc(var(--usable) - 60px)}
 }
 
 /* 演奏使用主题色。错题键盘固定用蓝、绿、红表示起音、正确音和错音。 */
@@ -793,6 +939,67 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
  .with-piano .compare button{min-height:32px;padding-block:2px}
  .with-piano .review-head{margin-bottom:4px}
  .with-piano .review-legend{margin-top:3px}
+}
+
+@media(orientation:landscape) and (min-width:520px) and (max-height:610px){
+ .sequence-answer{display:none}
+ .review-modes{display:flex;gap:4px;border-radius:12px;padding:3px;background:var(--nav);margin:0 0 7px}
+ .review-modes button{flex:1;min-height:32px;border-radius:9px;font-size:13px;color:var(--muted)}
+ .review-modes button[aria-pressed=true]{color:var(--accent);background:var(--raised);box-shadow:0 1px 4px #14201912}
+ .graded .alternate-review,.review-modes~details.tip summary{display:none}
+ .graded .response:has(.review-modes){align-self:stretch}
+ .graded .response:has(.review-modes):not(:has(.comparison)){align-self:center}
+ .with-piano.sequence .review-piano .piano-keys button:not(.black){height:clamp(74px,calc(var(--usable) - 269px),210px)}
+ .exercise.with-piano .comparison>small{display:none}
+ .exercise.with-piano .review-head{margin:0 0 4px}
+ .exercise.with-piano .review-legend{margin-top:4px}
+ .exercise.graded .score{margin:0}
+ .exercise.graded.sequence .score svg[role=img]{max-height:clamp(70px,calc(var(--usable) - 275px),160px)}
+}
+@media(orientation:landscape) and (min-width:520px) and (max-height:335px){
+ .review-modes{margin-bottom:4px;padding:2px}
+ .review-modes button{min-height:29px}
+ .exercise.graded.sequence:has(.review-modes) .comparison>small{display:none}
+ .exercise.graded.sequence:has(.review-modes) .compare{margin:3px 0}
+ .exercise.graded.sequence:has(.review-modes) .compare button{min-height:30px;padding-block:2px}
+ .exercise.with-piano .comparison{margin-bottom:3px!important}
+}
+@media(orientation:landscape) and (min-width:960px) and (min-height:500px){
+ .home-page .mcard{gap:9px;padding:9px;border-radius:16px}
+ .home-page .mi{height:38px;width:35px}
+ .home-page .catalog,.home-page .grid2{gap:10px}
+ #app.home-page{--row:clamp(66px,calc((var(--usable) - 70px) / 6),108px)}
+ .home-page .mt small{font-size:12px}
+ .home-page .mt{gap:4px}
+ .home-page .group{gap:14px}
+ .practice-page .bar,.practice-meta{min-height:66px}
+ .practice-meta .scope{min-height:45px;font-size:14px}
+ .practice-page .exercise .player{min-height:clamp(110px,21vh,162px);gap:10px}
+ .practice-page .exercise .result+.audio-strip .player{min-height:72px}
+ .exercise .tools button{min-height:50px;font-size:15px}
+ .exercise .tools svg{display:block}
+ .exercise .helper{font-size:15px;margin:10px 0 20px}
+ .exercise .options,.exercise .slots{gap:12px}
+ .exercise .options button,.exercise .options.dense button{font-size:17px;min-height:clamp(62px,10vh,86px)}
+ .exercise .options button small{font-size:13px}
+ .exercise .options.notes button{font-size:20px}
+ .exercise .slot{min-height:59px}
+ #app .dock button{min-height:56px}
+ .graded>.response{max-height:calc(var(--usable) - 100px)}
+ .sheet h3{margin:16px 0 10px}
+ .sheet .opts button{min-height:45px;padding-inline:13px}
+ .instrument[data-tool=tuner] .tool-content{row-gap:18px}
+ .instrument[data-tool=tuner] select,.instrument[data-tool=tuner] #play-ref{min-height:56px;font-size:17px}
+ .instrument[data-tool=tuner] #listen-msg{font-size:15px}
+ .instrument[data-tool=tuner] .tuner strong{font-size:clamp(76px,10vw,132px)}
+ .home-page .tool-strip{gap:clamp(10px,3vh,32px);padding:14px}
+ .home-page .tool-strip button{min-height:58px;font-size:16px}
+ .home-page .melody-group .mcard{padding-inline:6px;gap:6px}
+ .home-page .melody-group .mi{width:28px;height:33px}
+ .home-page .melody-group .mt small{font-size:11px}
+ .home-page .melody-group .mt strong{font-size:clamp(14px,1.45vw,16px)}
+ .instrument[data-tool=vocal] .vocal-fields{gap:20px}
+ .vocal-fields .tool-field select,.vocal-fields .tool-field input{height:50px}
 }
 
 /* 主题设置 */

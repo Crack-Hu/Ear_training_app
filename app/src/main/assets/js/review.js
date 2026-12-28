@@ -1,7 +1,7 @@
 'use strict';
 
 // Use the actual playback voicing, including direction, octave and inversions.
-const reviewModules=[0,1,2,4,5,6,7,8,10,14,20,24];
+const reviewModules=[0,1,2,4,5,6,7,8,10,14,20,24,25];
 function hasReviewPiano(q){
  return reviewModules.includes(q.id)&&!q.pitchMode&&!q.findTonic;
 }
@@ -19,10 +19,10 @@ function reviewFrames(q,choice){
   const shared=right.filter(n=>left.includes(n));
   const good=right.filter(n=>!left.includes(n)),miss=left.filter(n=>!right.includes(n));
   let label=q.id===0?'起音':'共同音';
-  if(q.id===1||q.id===8){
+  if(q.id===1||q.id===8||q.singleNote){
    const ref=q.id===1&&q.base<RANGE_LO?q.tb:q.base;
    if(!right.includes(ref)&&!left.includes(ref)){
-    shared.push(ref);label=q.id===1?'主音':'根音';
+    shared.push(ref);label=q.id===8?'根音':'主音';
    }
   }
   return {shared,good,miss,label};
