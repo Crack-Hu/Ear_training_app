@@ -23,7 +23,7 @@ function singingView(q,s){
  const sight=q.id===3,first=sight||q.id===13,targets=singingTargets(q);
  const cue=sight?sightPitch(q):q.base;
  const label=sight?'听 '+midiName(cue??targets[0]):q.id===13?'听起音 '+midiName(q.base):q.id===15?'重听音组':'重听和弦';
- const intro=sight?`<div class="sight-label"><strong>首音 ${midiName(targets[0])}</strong><small>${q.answer[0]} · ${degreeNames[q.answer[0]-1]}</small></div>${score(q)}`:
+ const intro=sight?score(q):
   `<h1>${q.title}</h1><p class="helper">${q.id===15?'听完后按音组的节奏模唱。':q.id===13?'听完起音后，唱出目标音。':'听完和弦后，唱出指定的和弦音。'}</p>`;
  return `<div class="prompt singing-prompt">${intro}
   ${q.id===15?`<div class="recall-score">${s.revealed?score(q):''}</div>`:''}

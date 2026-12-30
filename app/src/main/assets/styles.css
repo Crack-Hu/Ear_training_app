@@ -113,7 +113,7 @@ h3{font-size:16px;line-height:1.5}
 .badge{border-radius:9px;padding:5px 9px;font-size:12px;color:var(--accent);background:var(--tint);font-weight:600;white-space:nowrap}
 .route{position:relative}
 .route h2{font-size:18px;flex:1}
-.route p,.review p,.tip p{margin:8px 0 12px;color:var(--muted);font-size:14px}
+.route p,.review p{margin:8px 0 12px;color:var(--muted);font-size:14px}
 .num{display:grid;place-items:center;border-radius:11px;background:var(--action);color:var(--on-action);font-size:15px;font-weight:700;width:35px;height:35px;font-variant-numeric:tabular-nums}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button,.pale{background:var(--pale);border-radius:13px;font-size:14px;min-height:43px;color:var(--accent);padding:0 12px}
@@ -136,6 +136,11 @@ h3{font-size:16px;line-height:1.5}
 .player{background:var(--panel);border-radius:21px;padding:16px 12px;color:var(--on-panel);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;width:100%;font-size:13px;font-weight:600;min-height:131px}
 .player .row{gap:19px}
 .player .play{width:58px;height:58px;display:grid;place-items:center;background:var(--pop);border-radius:50%;color:var(--pop-ink)}
+.player .caption{display:grid;place-items:center}
+.player .play svg{grid-area:1/1;transition:opacity .18s ease,transform .24s ease}
+.player:not(.playing) .play svg:last-child,.player.playing .play svg:first-child{opacity:0;transform:scale(.65)}
+.player .caption span{grid-area:1/1;transition:opacity .16s ease .09s}
+.player:not(.playing) .caption span:last-child,.player.playing .caption span:first-child{opacity:0;transition-delay:0s}
 .wave{display:flex;gap:3px;align-items:center;height:48px}
 .wave i{display:block;border-radius:10px;width:3px;background:var(--wave)}
 .wave.flip{transform:rotate(180deg)}
@@ -173,8 +178,6 @@ h3{font-size:16px;line-height:1.5}
 .compare{display:grid;gap:6px;margin:10px 0;grid-template-columns:42px repeat(var(--n),minmax(0,1fr));align-items:center;font-size:13px;text-align:center}
 .compare button{flex-direction:column;gap:0;min-height:43px;border-radius:8px;padding:9px 0;background:var(--tint);font-size:15px;color:var(--accent)}
 .compare button small{font-size:11px;color:inherit}.compare button.miss{background:var(--error-bg);color:var(--red);text-decoration:line-through}
-.tip{margin-top:14px}
-.tip p{margin-bottom:0;color:var(--muted)}
 .finish{padding:30px 0 20px;text-align:center}
 .finish .circle{margin:0 auto 15px;width:76px;height:76px;background:var(--action);color:var(--on-action);display:grid;place-items:center}
 .finish p{color:var(--muted);font-size:14px;margin-top:9px}
@@ -250,6 +253,21 @@ h3{font-size:16px;line-height:1.5}
 .sheet .note{font-size:12px;color:var(--muted);line-height:1.55;margin:7px 0 0}
 .sheet .rotlab{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--accent);font-weight:600}
 .sheet .numIn{width:78px;min-height:42px;border:1.5px solid var(--line);border-radius:11px;font:inherit;font-size:16px;text-align:center;padding:0 6px;background:var(--card);color:var(--ink)}
+.sheet .opts.cue-gap{display:grid;grid-template-columns:1fr 1.15fr 1fr auto;gap:5px}
+.sheet .opts.cue-gap button{padding-inline:2px;white-space:nowrap}
+.sheet .cue-gap .numIn{width:clamp(54px,16vw,72px);padding-inline:2px;appearance:textfield}
+.sheet .cue-gap:not(:has(.on)) .numIn{border-color:var(--accent);background:var(--tint)}
+.sheet .cue-options .note{text-wrap:pretty}
+.cue-gap input::-webkit-inner-spin-button,.cue input::-webkit-inner-spin-button{-webkit-appearance:none}
+@media (max-width:359px){
+ .sheet>.between:has(.reset-scope){gap:3px}
+ .sheet>.between:has(.reset-scope) h2{font-size:14px}
+}
+@media (orientation:portrait),(max-width:519px){
+ .sheet-columns:has(.cue-options){display:flex;flex-direction:column}
+ .sheet-columns:has(.cue-options)>div:nth-child(2){display:contents}
+ .cue-options{order:-1}
+}
 .sheet .card.soft{background:var(--bg);border-color:var(--line);padding:13px 14px}
 .sheet .card.soft p{line-height:1.6}
 .sheet .opts.scales,.sheet .opts.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -286,7 +304,6 @@ h3{font-size:16px;line-height:1.5}
 .piano-options .mode-switch{flex:1;margin:0}
 .piano-options .pale{height:49px}
 .instrument .running{background:var(--tint);border-color:var(--accent);color:var(--accent)}
-.tool-note{font-size:13px;color:var(--muted);line-height:1.75}
 #pocket,#pocket button,#pitch-range{touch-action:none;user-select:none;-webkit-user-select:none}
 #pocket{overflow:hidden;min-width:0;border-radius:9px}
 #pitch-range{cursor:grab;padding:10px 0;flex:1;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -304,8 +321,11 @@ h3{font-size:16px;line-height:1.5}
 .tool-field input[type=range]{padding:0;border:none;accent-color:var(--accent)}
 .tool-field output{float:right;font-weight:600;color:var(--accent)}
 .tool-fields .wide{grid-column:1/-1}
-.vocal-fields .cue{font-size:14px;min-height:40px}
-.cue input{margin:0;width:20px;height:20px;accent-color:var(--accent)}
+.vocal-fields .cue{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;font-size:14px;min-height:40px}
+.cue label{gap:5px}
+.cue input[type=checkbox]{margin:0;width:20px;height:20px;accent-color:var(--accent)}
+#warmup-gap{width:60px;height:38px;padding:0 3px;text-align:center;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:16px;appearance:textfield}
+#warmup-gap:disabled{opacity:.45}
 #vocal-keys button:not(.black){height:108px}
 #vocal-range{font-size:12px;color:#f1f6fa}
 #vocal-phrase{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 0}
@@ -318,7 +338,13 @@ h3{font-size:16px;line-height:1.5}
 .gauge #needle{position:absolute;top:-12px;height:37px;width:5px;margin-left:-2px;border-radius:6px;background:var(--pop);transition:left 70ms linear}
 .gauge #needle:before{content:'';position:absolute;width:11px;height:11px;background:inherit;border-radius:50%;left:-3px;top:-4px}
 .gauge-label{font-size:12px;color:#f1f6fa}
-#listen-msg{margin:12px 2px}
+#play-ref{width:100%;min-height:50px}
+@media(orientation:portrait){
+ #app:has([data-tool=tuner]){padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+ .instrument .tuner{min-height:clamp(240px,48dvh,470px);align-content:center;gap:clamp(10px,2dvh,20px)}
+ .instrument .tuner strong{font-size:clamp(56px,19vw,96px)}
+ .tuner .tag{font-size:14px}
+}
 @media(max-width:359px){.tool-fields{gap:12px 8px}.piano-options{gap:6px}.piano-options .pale{padding:0 10px}.tool-field select{padding:0 4px}.instrument .tool-hero{padding:16px 12px}.tool-field output{font-size:12px}}
 
 @media(max-height:690px){
@@ -338,6 +364,7 @@ h3{font-size:16px;line-height:1.5}
 .finder-controls [aria-pressed=true] i:after{content:"✓";color:var(--bg)}
 .piano-status{margin:15px 0 12px;display:grid;gap:4px}
 .piano-status strong{font-weight:600;font-size:17px}
+.piano-keys,.piano-keys button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .piano-keys{position:relative;display:flex;gap:2px;background:var(--key-rim);padding:0 2px 3px;border-radius:9px;isolation:isolate}
 .piano-keys button{border-radius:3px 3px 7px 7px;display:flex;align-items:end;font-size:14px;font-weight:500;flex:1;min-width:0;padding:0 0 13px;height:clamp(137px,39vw,196px);background:var(--ivory);color:#445659;box-shadow:inset 0 -4px var(--ivory-edge)}
 .piano-keys button.black{position:absolute;background:var(--ebony);box-shadow:inset 0 -5px 0 #10241e;border:1px solid #192820;z-index:2;width:8.5%;height:60%;font-size:12px;color:white}
@@ -430,7 +457,12 @@ h3{font-size:16px;line-height:1.5}
 /* Live pitch and sung exercises */
 [hidden]{display:none!important}
 .sight-label,.cue-row,.monitor-top,.monitor-foot{display:flex;align-items:center;gap:10px}
-.sight-label{justify-content:space-between;padding:0 4px;color:var(--accent)}
+.sight-label{gap:7px;font-size:15px;color:var(--accent);white-space:nowrap}
+@media(max-width:359px),(orientation:landscape) and (max-width:640px){
+ .singing-prompt .score .between{gap:4px;margin-inline:2px}
+ .singing-prompt .score .between small{font-size:12px}
+ .sight-label{font-size:13px;gap:5px}
+}
 .cue-row label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px;white-space:nowrap;min-width:0;flex:1}
 .cue-row select{color:var(--ink);background:var(--card);padding:0 5px;border:1px solid var(--line);height:42px;border-radius:12px;min-width:0;flex:1}
 .cue-row button{flex:1;min-width:0}
@@ -454,15 +486,15 @@ h3{font-size:16px;line-height:1.5}
 .monitor-foot span+span:before{background:var(--pop);height:3px}
 #live-offset{margin-left:auto;color:var(--pop);font-weight:600}
 .mic-error{font-size:13px;color:var(--red);margin:5px}
-#app{--mic-size:52px}
-.mic-dock{justify-content:center;background:var(--bg);border-top:0;box-shadow:none}
-#app .dock.mic-dock button{flex:none;width:var(--mic-size);height:var(--mic-size);min-height:var(--mic-size);border-radius:50%;padding:0}
-.mic-dock .hold-mic{background:var(--action);color:var(--on-action);touch-action:none;-webkit-touch-callout:none}
+#app{--mic-size:clamp(64px,20vw,82px);--mic-side:clamp(56px,16vw,68px)}
+.mic-dock{align-items:center;justify-content:center;background:var(--bg);border-top:0;box-shadow:none}
+#app .dock.mic-dock button{flex:none;width:var(--size);height:var(--size);min-height:var(--size);border-radius:50%;padding:0}
+.mic-dock button{--size:var(--mic-side)}
+.mic-dock .hold-mic{--size:var(--mic-size);background:var(--action);color:var(--on-action);touch-action:none;-webkit-touch-callout:none}
 #app .hold-mic.running{background:var(--pop);color:var(--pop-ink);transform:none;box-shadow:inset 0 0 0 2px var(--action)}
-.mic-dock svg{pointer-events:none}
-#play-ref{width:100%}
+.mic-dock .play{display:grid;place-items:center}
+.mic-dock svg{width:calc(var(--size) * .42);height:calc(var(--size) * .42);pointer-events:none}
 @media(max-width:360px),(orientation:landscape) and (max-width:650px){
- #app{--mic-size:48px}
  .monitor-top,.monitor-foot{gap:6px}
  .monitor-top small{font-size:10px}
  .monitor-foot{font-size:11px}
@@ -472,14 +504,17 @@ h3{font-size:16px;line-height:1.5}
 .piano-options .tabs button{font-size:13px}
 .piano-options .pale{padding-inline:12px}
 @media(max-width:360px){.piano-options .pale{padding-inline:8px}.piano-options .tabs button{font-size:12px}.pitch-monitor{padding:12px}}
-@media(max-height:740px) and (orientation:portrait){
- .singing-page .scope{display:none}
- .singing-page .score{margin:5px 0}
- .singing-page .score svg[role=img]{max-height:121px}
+@media(max-height:740px) and (orientation:portrait){.singing-page .scope{display:none}}
+@media(max-height:820px) and (orientation:portrait){
  .singing-page .exercise{padding-top:3px}
  .singing-response{margin-top:8px}
  .pitch-monitor{padding-block:9px}
  .trace-space{margin:6px 0}
+}
+@media(max-height:620px) and (orientation:portrait){
+ .singing-page .score{padding-block:1px 4px}
+ .instrument .tuner{padding-block:12px;margin-bottom:10px}
+ .instrument[data-tool=tuner] .tool-fields{margin-block:10px}
 }
 
 /* A wide screen keeps both the question and its controls in reach. */
@@ -527,7 +562,7 @@ h3{font-size:16px;line-height:1.5}
  .exercise .prompt{padding:6px 0}
  .exercise h1{font-size:clamp(17px,2.4vw,23px);text-wrap:balance}
  .exercise .helper{font-size:13px;margin:5px 0 10px}
- .exercise .player,.exercise:has(.result) .player{min-height:76px;padding:10px;gap:4px}
+ .exercise .player,.exercise:has(.result) .player{min-height:76px;padding:10px;gap:4px 13px}
  .exercise .player .play{width:42px;height:42px}
  .exercise .player .row{gap:12px}
  .exercise .wave{height:38px;gap:2px}
@@ -559,7 +594,7 @@ h3{font-size:16px;line-height:1.5}
  .exercise .rh-panel .rh-pad strong{font-size:clamp(22px,3.1vw,33px)}
  .exercise .rh-panel .rh-pad small{font-size:13px}
  .exercise.sequence:not(.graded) .audio-strip .wave{display:flex}
- .exercise.sequence:not(.graded) .audio-strip .player{min-height:clamp(66px,23vh,136px);gap:5px}
+ .exercise.sequence:not(.graded) .audio-strip .player{min-height:clamp(66px,23vh,136px);gap:5px 13px}
  .exercise.sequence:not(.graded) .audio-strip .tools button{flex:1}
  .exercise .tools button{border:1px solid var(--line)}
  .exercise .hint{margin:7px 0 0;font-size:12px}
@@ -570,13 +605,13 @@ h3{font-size:16px;line-height:1.5}
  #app .dock button{min-height:44px;padding-block:7px}
  .exercise .result{padding:12px 14px;margin-bottom:10px}
  .result h2{font-size:17px}
- .result p,.tip p{font-size:13px;margin-top:5px}
- .card.tip{padding:12px}
- .tip h3{font-size:14px}
+ .result p{font-size:13px;margin-top:5px}
  .exercise .score{margin:5px 0 8px;padding:3px 6px 7px}
  .score .between button{min-height:30px}
  .exercise .score svg[role=img]{max-height:clamp(92px,31vh,202px)}
  .exercise .scoreOct{font-size:11px}
+}
+@media (orientation:landscape) and (min-width:460px){
  /* Center the microphone at 25vw while keeping the score usable on very wide displays. */
  .singing-page,.singing-page .exercise,.instrument[data-tool=tuner] .tool-content{
   grid-template-columns:max(210px,30%,calc(100% - 50vw - env(safe-area-inset-left) + env(safe-area-inset-right))) minmax(0,1fr)
@@ -591,10 +626,13 @@ h3{font-size:16px;line-height:1.5}
  .singing-response{grid-area:1/2/3/3;margin:0}
  .pitch-monitor{padding:12px 15px}
  .trace-space{min-height:72px;margin:7px 0}
- #app .exercise .mic-dock{grid-column:1;gap:min(5vw,12%,60px);margin-top:9px}
+ #app{--mic-size:clamp(62px,20dvh,82px);--mic-side:clamp(54px,17dvh,68px);--mic-lift:clamp(12px,calc(var(--usable) * .22 - 54px),52px)}
+ #app .exercise .mic-dock{grid-column:1;gap:clamp(6px,50% - var(--mic-size) / 2 - var(--mic-side) - 6px,min(4vw,48px));margin-top:10px;padding-bottom:var(--mic-lift)}
  .cue-row button,.cue-row select{min-height:40px;font-size:13px}
  .cue-row label{font-size:12px}
  .cue-row button{padding-inline:8px}
+}
+@media (orientation:landscape) and (min-width:520px){
  #overlay{align-items:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
  .sheet{max-width:1040px;width:96%;max-height:97vh;max-height:calc(var(--usable) - 12px);border-radius:20px;padding-top:4px}
  .sheet:has(.sheet-columns){display:flex;flex-direction:column;overflow:hidden;padding-bottom:10px}
@@ -697,13 +735,15 @@ h3{font-size:16px;line-height:1.5}
  #pocket{grid-row:2;grid-column:1/-1}
  #pocket button:not(.black){height:calc(100vh - 135px);height:calc(100dvh - 135px - env(safe-area-inset-bottom) - env(safe-area-inset-top));min-height:124px;font-size:clamp(13px,1.7vw,19px);letter-spacing:0}
  #pocket button.black{font-size:clamp(10px,1.4vw,16px)}
- .instrument[data-tool=tuner] .tool-content{display:grid;grid-template-rows:auto auto auto auto;gap:10px var(--gutter);min-height:calc(var(--usable) - 66px);align-items:center;align-content:space-between}
- .instrument .tuner{grid-area:1/2/5/3;align-self:stretch;margin:0;padding:clamp(16px,4vh,30px);gap:clamp(4px,2vh,25px);align-content:center}
- #app [data-tool=tuner] .dock{margin:0}
+}
+@media (orientation:landscape) and (min-width:460px){
+ .instrument[data-tool=tuner] .tool-content{display:grid;grid-template-rows:1fr 1fr;gap:18px var(--gutter);min-height:calc(var(--usable) - 66px)}
+ .instrument .tuner{grid-area:1/2/3/3;margin:0;padding:clamp(16px,4vh,30px);gap:clamp(4px,2vh,25px);align-content:center}
  .instrument[data-tool=tuner] .tool-fields{margin:0;gap:10px;grid-row:1;grid-column:1;align-self:end}
- .instrument[data-tool=tuner] #listen-msg{align-self:start}
+ #play-ref{align-self:start}
  .tuner strong{font-size:clamp(45px,13vh,80px)}
- #listen-msg{margin:0;font-size:13px;line-height:1.5}
+}
+@media (orientation:landscape) and (min-width:520px){
  .instrument[data-tool=vocal] .tool-content{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);gap:10px var(--gutter);align-content:center;min-height:calc(var(--usable) - 78px)}
  .instrument[data-tool=vocal] .tool-hero{padding:12px 14px;align-self:end;min-height:80px;grid-column:1}
  .vocal-fields .tool-field{min-width:0}
@@ -721,6 +761,7 @@ h3{font-size:16px;line-height:1.5}
  .vocal-fields .cue{min-height:32px}
  .vocal-fields #custom-phrase{grid-column:1;grid-row:2;font-size:12px}
  .vocal-fields #custom-phrase:not([hidden])~.cue{grid-column:2;grid-row:2;align-self:end;min-height:40px}
+ .vocal-fields #custom-phrase:not([hidden])~.cue #warmup-gap{height:32px}
 }
 @media(orientation:landscape) and (min-width:520px) and (max-height:370px){
  .instrument .bar{height:44px;margin-bottom:3px}
@@ -729,13 +770,13 @@ h3{font-size:16px;line-height:1.5}
  .vocal-fields .cue,.vocal-fields .tool-field{font-size:12px}
  .instrument[data-tool=vocal] .tool-content{gap:6px var(--gutter)}
  .instrument[data-tool=vocal] .tool-hero{min-height:70px;padding:8px 10px;border-radius:16px;gap:4px}
- #play-ref{min-height:40px}
- .instrument[data-tool=tuner] .tool-content{row-gap:7px;min-height:calc(var(--usable) - 60px)}
- .instrument .tuner{gap:4px}
  .instrument #vocal-current,.instrument #vocal-range{font-size:11px;white-space:nowrap}
- .instrument[data-tool=tuner] select{height:38px;margin-top:3px}
- #listen-msg{font-size:12px}
  #vocal-phrase b{padding:3px;font-size:18px}
+}
+@media(orientation:landscape) and (min-width:460px) and (max-height:370px){
+ .instrument[data-tool=tuner] .tool-content{row-gap:14px;min-height:calc(var(--usable) - 60px)}
+ .instrument .tuner{gap:4px}
+ .instrument[data-tool=tuner] select{height:38px;margin-top:3px}
 }
 @media(orientation:landscape) and (max-width:680px){
  .instrument[data-tool=piano] .tool-content{grid-template-columns:minmax(116px,1.2fr) 135px minmax(226px,2fr);gap:5px}
@@ -750,15 +791,13 @@ h3{font-size:16px;line-height:1.5}
  #pocket .compact-keys button.black{font-size:9px}
 }
 
-details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size:14px}
 .result .pending-next{font-size:12px;color:inherit;margin-top:3px}
 @media (orientation:landscape) and (min-width:520px){
  .exercise.graded{grid-template-rows:1fr auto;align-items:center}
  .graded>.prompt{grid-area:1/1/2/2;align-self:center;padding-bottom:0}
  .graded>.response{grid-area:1/2/3/3;max-height:calc(100vh - 78px);max-height:calc(var(--usable) - 78px);overflow-y:auto;overscroll-behavior:contain}
  .graded>.dock{grid-area:2/1/3/2}
- .exercise .card.tip{margin:6px 0;padding:12px}
- .exercise details.tip{padding:10px 12px}
+ .graded>.response>.audio-strip .player{flex-direction:column;gap:6px;padding:12px}
  .exercise .rh-board{margin:6px 0!important}
  .exercise .rh-board svg{max-height:clamp(30px,12vh,50px)}
  .exercise .result+.audio-strip{margin-bottom:0}
@@ -797,16 +836,38 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
  .exercise .result p{font-size:12px}
  .cue-row select,.cue-row button{min-height:36px;height:36px}
 }
-@media(orientation:landscape) and (max-width:519px){
- #app:has(.mic-dock){padding-bottom:calc(var(--mic-size) + 26px + env(safe-area-inset-bottom))}
- #app .mic-dock{position:fixed;transform:translateX(-50%);gap:clamp(4px,12.5vw - 40px,16px);padding:8px 50vw calc(8px + env(safe-area-inset-bottom)) 0}
+@media(orientation:landscape) and (min-width:460px) and (max-width:519px){
+ #app:has(.mic-dock,[data-tool=tuner]){
+  --usable:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  --gutter:10px;--pad:10px;--mic-size:62px;--mic-side:54px;
+  padding-bottom:calc(6px + env(safe-area-inset-bottom))
+ }
+ #app .mic-dock{padding-inline:0;padding-top:0}
+ .singing-page,.singing-page .exercise{display:grid;column-gap:var(--gutter)}
+ .singing-page{grid-template-rows:auto 1fr;min-height:calc(100dvh - env(safe-area-inset-top))}
+ .singing-page .exercise{grid-column:1/-1;border-top:1px solid var(--line)}
+ .singing-page .scope{display:none}
+ .singing-page .statbar{margin:0;height:100%;justify-content:center}
+ .singing-page .score{padding-inline:5px}
+ .singing-page .score .between button{min-height:30px}
+ .singing-page .scoreOct{font-size:11px}
+ .singing-page .pitch-monitor{padding-inline:8px}
+ .instrument[data-tool=tuner] .bar{height:44px;margin:0 0 3px}
+}
+@media(orientation:landscape) and (max-width:459px){
+ #app{--mic-size:60px;--mic-side:54px}
+ #app:has(.mic-dock){padding-bottom:calc(var(--mic-size) + 40px + env(safe-area-inset-bottom))}
+ #app .mic-dock{position:fixed;transform:translateX(-50%);gap:clamp(4px,12.5vw - 44px,16px);padding:8px min(50vw,100vw - 188px) calc(22px + env(safe-area-inset-bottom)) 0}
 }
 @media(orientation:landscape) and (max-height:480px),(orientation:portrait){
  .singing-prompt:has(.recall-score .score) :is(h1,.helper){display:none}
 }
 @media(orientation:portrait){
- #app:has(.mic-dock){padding-bottom:calc(var(--mic-size) + 30px + env(safe-area-inset-bottom))}
- #app .mic-dock{position:fixed;transform:translateX(-50%);gap:clamp(32px,11vw,54px);padding-block:10px calc(10px + env(safe-area-inset-bottom))}
+ #app:has(.mic-dock){
+  --mic-bottom:max(calc(16px + env(safe-area-inset-bottom)),clamp(30px,(100dvh - env(safe-area-inset-top)) * .17 - 66px,104px));
+  padding-bottom:calc(var(--mic-size) + var(--mic-bottom) + 22px)
+ }
+ #app .mic-dock{position:fixed;transform:translateX(-50%);gap:clamp(18px,9vw,48px);padding-block:12px var(--mic-bottom)}
  .singing-page{display:flex;flex-direction:column;min-height:calc(100dvh - env(safe-area-inset-top))}
  .singing-page .exercise{display:flex;flex-direction:column;flex:1}
  .singing-response{flex:1;max-height:50dvh}
@@ -886,7 +947,6 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
 .review-piano .piano-keys button:is(.pressed,.sounding)::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:29%;width:10px;height:10px;border-radius:50%;background:currentColor}
 .review-piano .piano-keys button.black:is(.pressed,.sounding)::after{bottom:50%}
 .with-piano .compare button.focused{box-shadow:inset 0 0 0 1.5px currentColor}
-.with-piano details.tip{padding:12px 15px;border-radius:15px}
 .with-piano .review-piano+.score{margin-top:12px}
 @media(orientation:portrait),(max-width:519px){
  .exercise.with-piano{padding-top:12px}
@@ -946,7 +1006,7 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
  .review-modes{display:flex;gap:4px;border-radius:12px;padding:3px;background:var(--nav);margin:0 0 7px}
  .review-modes button{flex:1;min-height:32px;border-radius:9px;font-size:13px;color:var(--muted)}
  .review-modes button[aria-pressed=true]{color:var(--accent);background:var(--raised);box-shadow:0 1px 4px #14201912}
- .graded .alternate-review,.review-modes~details.tip summary{display:none}
+ .graded .alternate-review{display:none}
  .graded .response:has(.review-modes){align-self:stretch}
  .graded .response:has(.review-modes):not(:has(.comparison)){align-self:center}
  .with-piano.sequence .review-piano .piano-keys button:not(.black){height:clamp(74px,calc(var(--usable) - 269px),210px)}
@@ -988,9 +1048,7 @@ details.tip summary{cursor:pointer;font-weight:600;color:var(--accent);font-size
  .graded>.response{max-height:calc(var(--usable) - 100px)}
  .sheet h3{margin:16px 0 10px}
  .sheet .opts button{min-height:45px;padding-inline:13px}
- .instrument[data-tool=tuner] .tool-content{row-gap:18px}
  .instrument[data-tool=tuner] select,.instrument[data-tool=tuner] #play-ref{min-height:56px;font-size:17px}
- .instrument[data-tool=tuner] #listen-msg{font-size:15px}
  .instrument[data-tool=tuner] .tuner strong{font-size:clamp(76px,10vw,132px)}
  .home-page .tool-strip{gap:clamp(10px,3vh,32px);padding:14px}
  .home-page .tool-strip button{min-height:58px;font-size:16px}

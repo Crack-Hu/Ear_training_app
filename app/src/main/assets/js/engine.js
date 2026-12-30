@@ -308,13 +308,13 @@ const tonicPhrases=[
  [4,7,5,4,2,-1,0],[7,4,0,2,4,5,2,-1,0],[0,4,7,9,7,5,4,2,7],
  [4,2,0,-1,0,4,5,7,4],[7,4,0,5,4,2,-1,0]
 ];
-function newTonicTask(last,preferences){
+function newTonicTask(last,preferences,cueGap=null){
  const k=pick(names.map((_,i)=>i).filter(n=>n!==last));
  const base=nearestBase(k,[-7,10],DEF_LO,DEF_HI,60),noise=[];
  const offsets=[-7,-6,-4,-3,-2,-1,1,2,3,5,6,8,10];
  for(let i=0;i<3;i++)noise.push(pick(offsets.filter(p=>p!==noise[i-1])));
  // Keep all three phrases for the whole question, including when toggling the source.
- return {id:1,findTonic:true,k,answer:k,base,lo:DEF_LO,hi:DEF_HI,
+ return {id:1,findTonic:true,k,answer:k,base,lo:DEF_LO,hi:DEF_HI,cueGap,
   chords:pick(tonicCadences),tune:pick(tonicPhrases),noise,melody:preferences.melody,extra:preferences.extra};
 }
 function tonicSounds(q,variant){
@@ -323,7 +323,8 @@ function tonicSounds(q,variant){
   ?q.tune.map((n,i)=>({pitches:[q.base+n],duration:i===q.tune.length-1?.62:.29,gap:.02}))
   :q.chords.map(ch=>({pitches:ch.map(n=>q.base+n),duration:.56,gap:.03}));
  if(q.extra){
-  events[events.length-1].gap+=.55;
+  const last=events[events.length-1];
+  last.gap=q.cueGap??(last.gap+.55);
   for(const n of q.noise)events.push({pitches:[q.base+n],duration:.28,gap:.02});
  }
  return events;
@@ -347,9 +348,20 @@ function setIntervalMode(q,mc){
   q.info='相距 '+q.interval+' 个半音。'+(q.interval===6?'单听音响无法区分增四度与减五度的记谱。':'试着以同一个起音，再唱一次这个距离。');
  }
 }
+function setDictationCue(q,enabled){
+ q.playTonic=enabled;
+ if(q.singleNote){
+  q.title=enabled?'第二个音是第几级？':'听到的是第几级？';
+  q.hint=enabled?'先听主音，再听目标音。点选音级即可作答。':'只播放目标音。需要提示时可点「听主音」。';
+ }else{
+  const custom=q.scale===CUSTOM_SCALE;
+  q.hint=enabled?(custom?'先听主音，再听写自选音组。':'先听主和弦，再听写音组。'):
+   '直接听写音组。需要提示时可点「'+(custom?'听主音':'听主和弦')+'」。';
+ }
+}
 function newTask(id,k,mc){
  const [lo,hi]=rangeOf(mc);
- const q={id,k,opts:[],subs:[],indices:[],title:'',hint:'',tag:'',answer:0,info:'',dir:0,lo,hi};
+ const q={id,k,opts:[],subs:[],indices:[],title:'',hint:'',tag:'',answer:0,info:'',dir:0,lo,hi,cueGap:mc.cueGap??null};
  const root=names[k];
  switch(id){
  case 0:{
@@ -392,8 +404,6 @@ function newTask(id,k,mc){
    q.offsets=choices.map(options=>options.find(n=>Math.sign(n)===direction)??options[0]??null);
    const d=q.answer,pitch=base+q.offsets[d-1];
    q.tag='1 音 · '+singleSides[mc.side];
-   q.title='第二个音是第几级？';
-   q.hint='先听主音，再听目标音。点选音级即可作答。';
    q.info='主音 '+midiName(base)+'，目标音 '+dictationPitchName(q,d)+'。相差 '+Math.abs(pitch-base)+' 个半音。';
   }else{
    q.offsets=steps;
@@ -401,9 +411,9 @@ function newTask(id,k,mc){
    q.tb=nearestBase(k,pattern.cue,lo,hi,q.base);
    q.tag=mc.length+' 个等时音';
    q.title='按顺序填入听到的音级';
-   q.hint=q.scale===CUSTOM_SCALE?'先听主音，再听写自选音组。':'先听主和弦，停顿后是听写音组。';
    q.info='把有跳进的位置单独唱一次，再从头唱到尾。';
   }
+  setDictationCue(q,id===2||mc.playTonic!==false);
   break;}
  case 3:case 15:{
   const pool=mc.degrees.slice(),len=mc.length;
@@ -560,9 +570,13 @@ function drillSounds(q,variant='ask',answer=q.answer){
  const tonic=id===25?dictationScales[q.scale].cue.map(n=>q.tb+n):chord(q.tb??rootPitch(k),0);
  const out=[];
  const add=(pitches,duration=.88,gap=.19)=>out.push({pitches,duration,gap});
+ // The interval starts at the end of the entire cue. Leave the notes
+ // inside an arpeggio and the rhythm of the following phrase unchanged.
+ const endCue=()=>{if(q.cueGap!=null)out[out.length-1].gap=q.cueGap;};
  const ref=(slow=false)=>{
   if(q.singleNote||tonic.length===1)add([q.tb],slow?1.1:.75,.23);
   else out.push(variant==='tonic'?blockChord(tonic):blockChord(tonic,slow?1.8:1.45,.36));
+  if(variant!=='tonic')endCue();
  };
  if(RHYTHM_IDS.includes(id))return rhythmSounds(q,variant,answer);
  const degPitch=d=>q.base+(q.offsets??diatonic)[d-1];
@@ -572,28 +586,32 @@ function drillSounds(q,variant='ask',answer=q.answer){
    const a=q.base,b=q.pitchMode?answer:a+(q.dir===1?-answer:answer),slow=variant==='slow';
    if(variant==='first'){add([a],.88,.2);return out;}
    if(q.dir===2&&variant!=='split'){
-    if(q.pitchMode)add([a],.66,.16);
+    if(q.pitchMode)add([a],.66,q.cueGap??.16);
     add([a,b],1.1,.3);
    }
-   else{add([a],slow?.95:.66,.11);add([b],slow?1.15:.95,.2);}
+   else{add([a],slow?.95:.66,q.cueGap??.11);add([b],slow?1.15:.95,.2);}
    return out;}
   case 13:{
    const a=q.base,b=a+(q.dir===1?-answer:answer);
    if(variant==='first'){add([a],1.0,.2);return out;}
-   add([a],.62,.11);add([b],.98,.2);return out;}
+   add([a],.62,q.cueGap??.11);add([b],.98,.2);return out;}
   case 1:{
    if(variant==='tonic'){ref();return out;}
    const slow=variant==='slow';
    ref(slow);add([degPitch(answer)],slow?1.15:.95,.2);return out;}
   case 2:case 25:{
    if(variant==='tonic'){ref();return out;}
-   if(variant==='ask'||variant==='slowAsk'||(q.singleNote&&variant==='slow'))ref(variant!=='ask');
+   if(q.playTonic!==false&&(variant==='ask'||variant==='slowAsk'||(q.singleNote&&variant==='slow')))ref(variant!=='ask');
    if(q.singleNote){add([degPitch(answer)],variant==='slow'?1.15:.95,.2);return out;}
    const step=variant==='slow'||variant==='slowAsk'?.95:.62,seq=variant==='other'?answer:q.answer;
    for(const d of seq||[]){if(d==null)continue;add([degPitch(d)],step*.86,step*.14);}
    return out;}
   case 3:case 15:{
-   if(id===3&&variant==='first'){const cue=sightPitch(q);if(cue!=null)add([cue],1.0,.2);return out;}
+   if(id===3){
+    const cue=sightPitch(q);
+    if(variant==='first'){if(cue!=null)add([cue],1.0,.2);return out;}
+    if(variant==='correct'&&cue!=null&&q.cueGap!=null)add([cue],1.0,q.cueGap);
+   }
    const step=variant==='slow'?.95:.64,seq=variant==='other'?answer:q.answer;
    for(const d of seq||[]){if(d==null)continue;add([degPitch(d)],step*.86,step*.14);}
    return out;}
@@ -607,7 +625,7 @@ function drillSounds(q,variant='ask',answer=q.answer){
   case 5:{
    const pos=Number.isInteger(answer)?answer:q.answer;
    if(variant==='root'){add([q.base],.85,.15);return out;}
-   if([3,8].includes(q.type))add([q.base],.6,.12);
+   if([3,8].includes(q.type))add([q.base],.6,q.cueGap??.12);
    const tones=chord(q.base,q.type,pos);
    if(variant==='split'){for(const p of tones)add([p],.55,.06);return out;}
    if(variant==='bass'){add([tones[0]],1.0,.2);return out;}
@@ -627,6 +645,7 @@ function drillSounds(q,variant='ask',answer=q.answer){
    if(variant==='root'){add([q.base],.9,.15);return out;}
    const tones=chord(q.base,q.type,0);
    if(q.mode===1){for(const p of tones)add([p],.5,.05);}else out.push(blockChord(tones));
+   endCue();
    add([tones[answer]],1.0,.2);return out;}
   case 9:{
    const slow=variant==='slow',beat=[.96,.8,.66][q.tempo]*(slow?1.25:1);
@@ -640,7 +659,7 @@ function drillSounds(q,variant='ask',answer=q.answer){
   case 10:{
    const shell=[q.base,q.base+4,q.base+10],target=q.base+extSemis[answer],slow=variant==='slow';
    if(variant==='split'){add([target],1.0,.2);return out;}
-   out.push(blockChord(shell,slow?2.2:1.75,slow?.42:.32),blockChord(shell.concat(target),slow?2.6:2.2));return out;}
+   out.push(blockChord(shell,slow?2.2:1.75,q.cueGap??(slow?.42:.32)),blockChord(shell.concat(target),slow?2.6:2.2));return out;}
   case 11:{
    const beat=60/q.bpm,ratio=answer===1?q.ratio:.5,pitches=q.ctx?chord(q.base,5,0):[q.base];
    for(let j=0;j<4;j++)for(const part of [ratio,1-ratio]){const len=beat*part;add(pitches,Math.max(.08,len*.8),Math.max(.012,len*.2));}
@@ -663,6 +682,7 @@ function drillSounds(q,variant='ask',answer=q.answer){
    if(variant==='root'){add([q.base],1.0,.2);return out;}
    if(variant==='ask'||variant==='other'){out.push(blockChord(tones));return out;}
    for(const p of tones)add([p],variant==='slow'?.62:.42,variant==='slow'?.08:.04);
+   endCue();
    add([target],1.05,.22);return out;}
  }
  return out;
@@ -712,10 +732,34 @@ function releaseKey(){
 function hush(){
  reviewPiano?.stop();releaseKey();stopPlayback();
 }
+function showPlayback(button,on){
+ if(button.classList.contains('player')){
+  const motion=button.getAnimations?.({subtree:true})||[];
+  if(on){
+   for(const a of motion)if(a.id==='wave-release')a.cancel();
+   button.setAttribute('aria-label','点击停止');
+  }else{
+   button.removeAttribute('aria-label');
+   // Capture the current phase before removing .playing. Hidden and reduced-motion bars have no animation.
+   const bars=motion.filter(a=>a.animationName==='vibe').map(a=>a.effect.target);
+   const from=bars.map(bar=>getComputedStyle(bar).transform);
+   bars.forEach((bar,i)=>bar.animate([{transform:from[i]},{transform:'scaleY(1)'}],
+    {id:'wave-release',duration:340,easing:'cubic-bezier(.22,.65,.3,1)'}));
+  }
+ }else if(on){
+  button.dataset.back=button.innerHTML;
+  const spot=button.querySelector('.play');
+  if(spot)spot.innerHTML=ic('stop',22);
+  else button.innerHTML=ic('stop',16)+'停止';
+ }else if(button.dataset.back){
+  button.innerHTML=button.dataset.back;
+  delete button.dataset.back;
+ }
+ button.classList.toggle('playing',on);
+}
 function stopPlayback(){
  take++;clearTimeout(timer);clearTimeout(autoTimer);autoTimer=null;
- if(playingBtn){try{playingBtn.classList.remove('playing');if(playingBtn.dataset.back){playingBtn.innerHTML=playingBtn.dataset.back;delete playingBtn.dataset.back;}}catch(e){}playingBtn=null;}
- document.querySelectorAll('.playing').forEach(b=>{b.classList.remove('playing');if(b.dataset.back){b.innerHTML=b.dataset.back;delete b.dataset.back;}});
+ if(playingBtn){showPlayback(playingBtn,false);playingBtn=null;}
  for(const voice of playing)releaseVoice(voice);
  playing=[];
 }
@@ -800,12 +844,7 @@ async function hear(events,button,onStart){
    }
    start+=duration+gap;
   }
-  if(button){
-   playingBtn=button;button.dataset.back=button.innerHTML;button.classList.add('playing');
-   const spot=button.querySelector('.play');
-   if(spot){spot.innerHTML=ic('stop',22);const cap=button.querySelector('.caption');if(cap)cap.textContent='点击停止';}
-   else button.innerHTML=ic('stop',16)+'停止';
-  }
+  if(button){playingBtn=button;showPlayback(button,true);}
   timer=setTimeout(()=>{if(tag===take)stopPlayback();},Math.max(20,(start-ac.currentTime-events[events.length-1].gap)*1000));
   return true;
  }catch(e){hush();toast('音频未能播放：请确认音源已打包，或更新系统 WebView / Chrome。');return false;}

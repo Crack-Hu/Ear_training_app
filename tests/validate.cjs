@@ -88,6 +88,10 @@ function run(){
  assert.equal(practice.events.at(-1).index,4);
  assert.equal(buildWarmup({...warmup,direction:'down'}).range,'B♭3 – C5');
  assert.equal(buildWarmup({...warmup,steps:0,cue:false}).events.length,5);
+ const paused=buildWarmup({...warmup,cueGap:.35}).events;
+ assert.deepEqual(paused,practice.events.map(e=>e.index===-1?{...e,gap:.35}:e));
+ assert(buildWarmup({...warmup,cueGap:-1}).error);
+ assert(buildWarmup({...warmup,cue:false,cueGap:1}).events.every(e=>!e.gap));
  for(const pattern of ['00','9','<b>','1'.repeat(33)])assert(buildWarmup({...warmup,pattern}).error);
  assert(buildWarmup({...warmup,root:84}).error);
  for(const [_,pattern] of warmupPatterns.slice(0,-1))assert(buildWarmup({...warmup,pattern}).events.length);
@@ -208,6 +212,50 @@ function run(){
   assert(validateCfg(25,{...modal,...invalid}));
  }
  const single=newTask(25,0,modal);
+ for(const bad of [-1,10.01,NaN,'1',false])assert(validateCfg(25,{...modal,cueGap:bad}));
+ assert(validateCfg(25,{...modal,playTonic:0}));
+ for(const scale of dictationScales.keys())for(const length of [1,2,8]){
+  const q=newTask(25,0,{...modal,scale,length,playTonic:false,cueGap:1.25});
+  const targets=drillSounds(q,'correct');
+  assert.equal(targets.length,length);
+  assert.deepEqual(drillSounds(q),targets);
+  for(const variant of ['slow','slowAsk']){
+   assert.deepEqual(drillSounds(q,variant).map(e=>e.pitches),targets.map(e=>e.pitches));
+  }
+  const manual=drillSounds(q,'tonic');
+  assert.equal(manual.length,1);
+  assert.equal(manual[0].pitches.length,length===1||scale===CUSTOM_SCALE?1:3);
+  assert.doesNotMatch(q.title+q.hint,/第二个音|先听/);
+  setDictationCue(q,true);
+  assert.equal(drillSounds(q)[0].gap,1.25);
+  assert.deepEqual(drillSounds(q).slice(1),targets);
+ }
+ // Only the boundary after the reference may move, even in a broken chord.
+ for(const [id,settings,v,index] of [
+  [0,{dir:0},'ask',0],[0,{dir:1},'other',0],[0,{dir:2},'split',0],[0,{dir:2,pitchMode:true},'ask',0],
+  [1,{},'ask',0],[2,{},'ask',0],[2,{},'slowAsk',0],[5,{types:[3]},'ask',0],[5,{types:[8]},'split',0],
+  [7,{},'ask',0],[7,{},'slow',0],[8,{mode:0},'ask',0],[8,{mode:1},'ask',3],
+  [10,{},'ask',0],[13,{},'correct',0],[23,{types:[0]},'correct',3],[23,{types:[8]},'correct',4],
+  [25,{},'ask',0],[25,{},'slow',0]
+ ]){
+  const q=newTask(id,0,{...DEFAULTS[id],...settings});
+  const original=drillSounds(q,v);
+  assert(original.length>index+1);
+  for(const cueGap of [0,.25,1.35,10]){
+   const changed=drillSounds({...q,cueGap},v);
+   assert.deepEqual(changed,original.map((e,i)=>i===index?{...e,gap:cueGap}:e),id+' '+v);
+  }
+ }
+ const both=newTask(0,0,{...DEFAULTS[0],dir:2,cueGap:1});
+ assert.equal(drillSounds(both).length,1);
+ const sight=newTask(3,0,{...DEFAULTS[3],reference:69});
+ const demo=drillSounds(sight,'correct');
+ assert.equal(demo.length,sight.answer.length);
+ assert.deepEqual(drillSounds({...sight,cueGap:.4},'correct'),[{pitches:[69],duration:1,gap:.4},...demo]);
+ assert.deepEqual(drillSounds({...sight,cueGap:.4,reference:-3},'correct'),demo);
+ const finder=newTonicTask(null,{extra:true,melody:true},.65);
+ assert.equal(drillSounds(finder).at(-4).gap,.65);
+ console.log('Passed automatic and manual cues, silent starts and reference timing');
  assert.deepEqual(drillSounds(single,'tonic')[0].pitches,[60]);
  assert.deepEqual([3,6].map(d=>drillSounds(single,'other',d)[0].pitches[0]),[64,57]);
  assert.equal(dictationPitchName(single,6),'A3');
@@ -414,34 +462,45 @@ async function tunerLifecycle(){
   createAnalyser:()=>({disconnect(){},getFloatTimeDomainData(buf){
    for(let i=0;i<buf.length;i++)buf[i]=.4*Math.sin(i*440*2*Math.PI/48000);
   }})};
- const suspend=mountTuner({querySelector:node}),listen=node('#listen');
- const pointer={pointerId:7,button:0,preventDefault(){}};
- const press=()=>listen.onpointerdown(pointer),release=()=>listen.onpointerup(pointer);
- assert.equal(requested,0);
- const late=press();
+ const body={querySelector:node};
+ const suspend=mountTuner(body);
+ assert.doesNotMatch(body.innerHTML,/mic-dock|listen-msg|松开保留读数|声音仅在本机分析/);
  assert.equal(requested,1);
- release();resolve(input);await late;
+ await suspend.resume();
+ assert.equal(requested,1);
+ suspend();resolve(input);await Promise.resolve();
  assert.equal(stopped,1);
- const current=press();
+ document.hidden=true;await suspend.resume();assert.equal(requested,1);
+ document.hidden=false;
+ const current=suspend.resume();
  resolve(input);await current;
  assert.equal(node('#tune-note').textContent,'A4');
- assert.equal(node('#play-ref').disabled,true);
- listen.onpointerup({pointerId:8});assert.equal(stopped,1);
- release();assert.equal(stopped,2);
- assert.equal(node('#tune-note').textContent,'A4');
  assert.equal(node('#play-ref').disabled,false);
+ suspend();suspend();assert.equal(stopped,2);
+ const next=suspend.resume();
+ resolve(input);await next;track.onended();assert.equal(stopped,3);
+ assert.match(node('#tune-hint').textContent,/麦克风已断开/);
+ // Only the singing exercises still use hold-to-record controls.
+ const listen=node('#mic-toggle');
+ const stopHold=mountMicrophone(listen,40,()=>{},()=>{});
+ const pointer={pointerId:7,button:0,preventDefault(){}};
+ const press=()=>listen.onpointerdown(pointer),release=()=>listen.onpointerup(pointer);
+ assert.equal(requested,3);
+ const late=press();release();resolve(input);await late;
+ assert.equal(stopped,4);
+ const held=press();resolve(input);await held;
+ listen.onpointerup({pointerId:8});assert.equal(stopped,4);
+ release();stopHold();assert.equal(stopped,5);
  for(const event of ['onpointercancel','onlostpointercapture']){
   const active=press();resolve(input);await active;listen[event](pointer);release();
  }
- assert.equal(stopped,4);
- const next=press();
- resolve(input);await next;suspend();suspend();assert.equal(stopped,5);
+ assert.equal(stopped,7);
  navigator.mediaDevices.getUserMedia=async()=>{throw {name:'NotAllowedError'}};
- await press();assert.match(node('#listen-msg').textContent,/未获麦克风权限/);
+ await suspend.resume();assert.match(node('#tune-hint').textContent,/未获麦克风权限/);
  assert.equal(node('#play-ref').disabled,false);
  navigator.mediaDevices=null;
- await press();assert.match(node('#listen-msg').textContent,/无法使用麦克风/);
- console.log('Passed tuner start, late permission, stop, suspend, denied and unsupported microphone checks');
+ await suspend.resume();assert.match(node('#tune-hint').textContent,/无法使用麦克风/);
+ console.log('Passed automatic tuner capture, suspend, late permission, disconnection, denied and manual singing checks');
 }
 vm.runInNewContext(js+'\n('+tunerLifecycle.toString()+')()',{
  ...context,performance,navigator:{},requestAnimationFrame:noop,cancelAnimationFrame:noop

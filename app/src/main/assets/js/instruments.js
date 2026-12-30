@@ -244,6 +244,9 @@ function mountPocketPiano(body){
   area.onlostpointercapture=e=>{if(e.target===area)end(e);};
   area.oncontextmenu=e=>e.preventDefault();
  }
+ // The pocket piano plays from pointer events and never needs a touch-generated
+ // click. Cancel the browser's hold gesture at its source on this surface only.
+ if(window.PointerEvent)keyboard.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault();},{passive:false});
  keyboard.onclick=e=>{
   if(e.detail&&window.PointerEvent)return;
   const key=e.target.closest('[data-note]');if(key){press('click',key);lift('click');}
@@ -304,15 +307,16 @@ const warmupPatterns=[
  ['五音上下行','123454321'],['三度型','1324354654321'],['琶音型','1358531'],
  ['八度扩展型','135878531'],['完整音阶','123456787654321'],['自定义简谱','']
 ];
-function buildWarmup({root,pattern,direction,steps,rest,bpm,cue}){
+function buildWarmup({root,pattern,direction,steps,rest,bpm,cue,cueGap=0}){
+ if(cue&&!validCueGap(cueGap))return {error:'和弦间隔须为 0 到 10 秒。'};
  pattern=pattern.replace(/\s/g,'');
  if(!/^[0-8]{1,32}$/.test(pattern)||!/[1-8]/.test(pattern))return {error:'请写 1 到 32 个数字，至少包含一个音。'};
  const beat=60/bpm,events=[],offsets=numberRange(0,steps);
  if(direction==='back')offsets.push(...offsets.slice(0,-1).reverse());
  offsets.forEach((offset,group)=>{
   const key=root+(direction==='down'?-offset:offset);
-  const add=(pitches,index,length=1)=>events.push({group,key,index,pitches,duration:beat*length,gap:0});
-  if(cue)add([key,key+4,key+7],-1,2);
+  const add=(pitches,index,length=1,gap=0)=>events.push({group,key,index,pitches,duration:beat*length,gap});
+  if(cue)add([key,key+4,key+7],-1,2,cueGap);
   [...pattern].forEach((n,i)=>add(n==='0'?[]:[key+scales[0].notes[n-1]],i));
   if(rest&&group<offsets.length-1)add([],-2,rest);
  });
@@ -335,7 +339,10 @@ function mountWarmup(body){
    ${instrumentSelect('distance','移调范围',numberRange(0,12).map(n=>[n,n?n+' 个半音':'不移调']),3)}
    ${instrumentSelect('break-time','组间休息',numberRange(0,8).map(n=>[n,n+' 拍']),2)}
    <label class="tool-field">速度 <output id="bpm-now"></output><input type="range" min="50" max="180" value="100" id="vocal-tempo"></label>
-   <label class="wide row cue"><input type="checkbox" id="chord-cue" checked>每组先弹大三和弦</label>
+   <div class="wide cue">
+    <label class="row"><input type="checkbox" id="chord-cue" checked>先弹大三和弦</label>
+    <label class="row">间隔<input type="number" aria-label="和弦后间隔秒数" inputmode="decimal" min="0" max="10" step="0.01" id="warmup-gap" value="${config.warmupGap}">秒</label>
+   </div>
   </div>
   <div class="dock"><button class="big" id="warmup-play">${ic('play',18)}开始练声</button></div>`;
  body.insertBefore($('vocal-keys'),body.querySelector('.dock'));
@@ -352,8 +359,13 @@ function mountWarmup(body){
   $('bpm-now').textContent=bpm+' BPM';
   const base=Math.min(72,root-root%12);
   $('vocal-keys').innerHTML=instrumentKeys(base,base+12,[],root);
+  const cue=$('chord-cue').checked,cueGap=$('warmup-gap').valueAsNumber;
+  $('warmup-gap').disabled=!cue;
+  if(cue&&validCueGap(cueGap)&&cueGap!==config.warmupGap){
+   config.warmupGap=cueGap;saveConfig();
+  }
   plan=buildWarmup({root,bpm,pattern:preset||$('phrase-input').value,direction:$('move').value,
-   steps:+$('distance').value,rest:+$('break-time').value,cue:$('chord-cue').checked});
+   steps:+$('distance').value,rest:+$('break-time').value,cue,cueGap});
   $('vocal-phrase').innerHTML=[...(plan.pattern||'')].map(n=>`<b>${n}</b>`).join('');
   $('vocal-range').textContent=plan.range?'音域 '+plan.range:'';
   play.disabled=!!plan.error;reset();
@@ -402,39 +414,24 @@ function tuningFor(freq,a4=440){
  const midi=69+12*Math.log2(freq/a4),note=Math.round(midi);
  return {note,cents:Math.round(100*(midi-note))};
 }
-// Each pointer/key hold owns a single capture. Permission can arrive after release.
-function mountMicrophone(button,period,onState,onSample){
- let stream,source,analyser,frame,serial=0,held=null;
- button.innerHTML=ic('i3',23);
- function display(state,reason=''){
-  const labels={pending:'正在连接麦克风',on:'松开结束收音',off:'按住收音',error:'按住重试收音'};
-  button.ariaLabel=labels[state];
-  button.classList[held!==null?'add':'remove']('running');
-  button.ariaPressed=String(held!==null);
-  onState(state,reason);
- }
+// A pending permission request can finish after the user releases a key or leaves the tool.
+function createPitchInput(period,onState,onSample){
+ let stream,source,analyser,frame,serial=0,active=false;
  function stop(reason=''){
-  held=null;
-  window.removeEventListener('blur',suspend);
-  window.removeEventListener('pointerup',release);
-  window.removeEventListener('pointercancel',release);
+  if(!active)return;
+  active=false;
   serial++;cancelAnimationFrame(frame);
   stream?.getTracks().forEach(track=>{track.onended=null;track.stop();});
   source?.disconnect();analyser?.disconnect();source=stream=analyser=null;
-  display(reason?'error':'off',reason);
+  onState(reason?'error':'off',reason);
  }
- function suspend(){if(held!==null)stop();}
- function release(event){if(event.pointerId===held)suspend();}
- async function start(id){
-  if(held!==null||document.hidden)return;
-  held=id;
-  window.addEventListener('blur',suspend);
-  window.addEventListener('pointerup',release);
-  window.addEventListener('pointercancel',release);
+ async function start(){
+  if(active||document.hidden)return;
+  active=true;
   hush();
   if(!navigator.mediaDevices?.getUserMedia){stop('当前页面无法使用麦克风。');return;}
   const ticket=++serial;
-  display('pending');
+  onState('pending');
   try{
    const ctx=audioContext();
    if(ctx.state!=='running')await ctx.resume();
@@ -461,13 +458,42 @@ function mountMicrophone(button,period,onState,onSample){
     if(now-last>=period){last=now;onSample(now,readPitch,ctx);}
     frame=requestAnimationFrame(update);
    }
-   display('on');update(performance.now());
+   onState('on');update(performance.now());
   }catch(e){
    if(serial!==ticket)return;
    if(e.name==='NotAllowedError'){
     stop('未获麦克风权限，请在系统或浏览器设置中允许。');
    }else stop('未能连接麦克风，请检查设备。');
   }
+ }
+ return {start,stop};
+}
+function mountMicrophone(button,period,onState,onSample){
+ let held=null;
+ const input=createPitchInput(period,display,onSample);
+ button.innerHTML=ic('i3',23);
+ function display(state,reason=''){
+  if(state==='off'||state==='error'){
+   held=null;
+   window.removeEventListener('blur',suspend);
+   window.removeEventListener('pointerup',release);
+   window.removeEventListener('pointercancel',release);
+  }
+  const labels={pending:'正在连接麦克风',on:'松开结束收音',off:'按住收音',error:'按住重试收音'};
+  button.ariaLabel=labels[state];
+  button.classList[held!==null?'add':'remove']('running');
+  button.ariaPressed=String(held!==null);
+  onState(state,reason);
+ }
+ function suspend(){input.stop();}
+ function release(event){if(event.pointerId===held)suspend();}
+ function start(id){
+  if(held!==null||document.hidden)return;
+  held=id;
+  window.addEventListener('blur',suspend);
+  window.addEventListener('pointerup',release);
+  window.addEventListener('pointercancel',release);
+  return input.start();
  }
  button.onpointerdown=e=>{
   if(e.button!==0||e.isPrimary===false||held!==null)return;
@@ -498,16 +524,12 @@ function mountTuner(body){
    ${instrumentSelect('standard','标准音 A4',numberRange(430,450).map(n=>[n,n+' Hz']),440)}
    ${instrumentSelect('reference','参考音',pitchOptions(36,96),69)}
   </div>
-  <button class="pale" id="play-ref"></button>
-  <p class="tool-note" id="listen-msg" role="status"></p>
-  <div class="dock mic-dock"><button type="button" class="circle hold-mic" id="listen"></button></div>`;
- let listening=false;
- const listen=$('listen'),message=$('listen-msg'),reference=$('play-ref');
- const hint='松开保留读数。声音仅在本机分析。';
- function show(freq){
+  <button class="pale" id="play-ref"></button>`;
+ const reference=$('play-ref');
+ function show(freq,hint='请持续唱或弹一个音'){
   $('needle').hidden=!freq;
   if(!freq){
-   $('tune-hint').textContent=listening?'请持续唱或弹一个音':'等待调音';
+   $('tune-hint').textContent=hint;
    $('tune-note').textContent='—';$('tune-hz').textContent='— Hz';return;
   }
   const {note,cents}=tuningFor(freq,+$('standard').value);
@@ -517,12 +539,7 @@ function mountTuner(body){
   $('needle').style.left=(50+cents)+'%';
  }
  function onState(state,reason){
-  listening=state==='on';
-  message.textContent=reason?reason+'仍可播放参考音。':state==='pending'?'正在连接麦克风…':
-   listening?'指针在左边表示偏低，在右边表示偏高。对准中线即可。':hint;
-  reference.disabled=listening||state==='pending';
-  if(listening)show(null);
-  else if($('tune-note').textContent==='—')$('tune-hint').textContent='等待调音';
+  if(state!=='on')show(null,reason||(state==='pending'?'正在连接麦克风…':'等待调音'));
  }
  const refHz=()=>hzFor(+$('reference').value,+$('standard').value);
  function updateRef(){
@@ -543,5 +560,13 @@ function mountTuner(body){
   }catch(e){toast('无法播放参考音，请检查音频设备。');}
  };
  body.onchange=updateRef;updateRef();
- return mountMicrophone(listen,75,onState,(_,readPitch)=>show(previewVoice?null:readPitch()));
+ // Ignore the reference and the brief tail remaining in the analyser's buffer.
+ let resumeAt=0;
+ const input=createPitchInput(75,onState,(now,readPitch)=>{
+  if(previewVoice){resumeAt=now+180;show(null,'正在播放参考音');}
+  else if(now>=resumeAt)show(readPitch());
+ });
+ input.stop.resume=input.start;
+ input.start();
+ return input.stop;
 }

@@ -2,6 +2,47 @@ const fs=require('node:fs');
 require('./browser.cjs')(async({page,fn,act,historyBack,assert,wait,local})=>{
  await page.goto(local);
  await act('start:4');await page.waitForFunction(()=>session?.seen);
+ const player=page.locator('.player');
+ const wave=await player.evaluate(async button=>{
+   const bar=button.querySelector('.wave i');
+   const animations=()=>button.getAnimations({subtree:true});
+   const release=()=>animations().filter(a=>a.id==='wave-release');
+   const scale=()=>new DOMMatrix(getComputedStyle(bar).transform).d;
+   // Stop between beats and scrub the exit to check continuity, independent of frame rate.
+   const motion=bar.getAnimations()[0];
+   motion.pause();motion.currentTime=0;
+   const before=scale();
+   button.click();
+   const start=scale(),tail=release();
+   for(const a of tail){a.pause();a.currentTime=a.effect.getTiming().duration/2;}
+   const middle=scale();
+   const stable=button.querySelector('.wave i')===bar;
+   const ok=await hear([{pitches:[60],duration:.35,gap:0}],button);
+   if(!ok)throw Error('Could not restart the player');
+   const restarted=!release().length&&button.getAttribute('aria-label')==='点击停止';
+   const natural=await new Promise(resolve=>{
+    const watch=new MutationObserver(()=>{
+     if(button.classList.contains('playing'))return;
+     watch.disconnect();resolve(release().length);
+    });
+    watch.observe(button,{attributes:true,attributeFilter:['class']});
+   });
+   await Promise.all(animations().map(a=>a.finished));
+   return {before,start,middle,stable,restarted,natural,end:scale(),remaining:animations().length};
+ });
+ assert(wave.stable&&wave.restarted&&wave.natural>0,JSON.stringify(wave));
+ assert(Math.abs(wave.before-wave.start)<.001&&wave.start<wave.middle&&wave.middle<wave.end,JSON.stringify(wave));
+ assert.equal(wave.end,1);assert.equal(wave.remaining,0);
+ assert.equal(await player.getAttribute('aria-label'),null);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert(await player.evaluate(async button=>{
+  await hear([{pitches:[60],duration:.4,gap:0}],button);
+  const active=button.classList.contains('playing')&&!button.getAnimations({subtree:true}).length;
+  button.click();
+  return active&&!button.getAnimations({subtree:true}).length;
+ }));
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ console.log('Player stop, replay, natural finish and reduced motion passed');
  await historyBack();
  const report=await fn(async()=>{
      audit.length=0;

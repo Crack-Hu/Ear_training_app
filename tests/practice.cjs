@@ -74,7 +74,6 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
  await press('erase');assert.equal(await metro.locator('#editor button').count(),0);
  await press('undo');assert.match(await name(),/四分音符/);
  await historyBack();
- await act('tool:tuner');
  const stopped=async()=>assert(await fn(()=>inputs.every(i=>i.stream.getAudioTracks()[0].readyState==='ended')));
  const checkIcons=async()=>{
   assert(await page.locator('.mic-dock').evaluate(dock=>{
@@ -84,19 +83,23 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
   }),'No divider between the page and microphone controls');
   const buttons=await page.locator('.mic-dock button').evaluateAll(nodes=>nodes.map(b=>({
    text:b.textContent.trim(),name:b.getAttribute('aria-label'),icon:b.querySelector('svg')?.clientWidth,
-   width:b.offsetWidth,height:b.offsetHeight,radius:getComputedStyle(b).borderRadius
+   width:b.offsetWidth,height:b.offsetHeight,radius:getComputedStyle(b).borderRadius,
+   mic:b.matches('.hold-mic'),center:b.getBoundingClientRect().top+b.offsetHeight/2
   })));
-  assert(buttons.length===1||buttons.length===3);
+  assert.equal(buttons.length,3);
   for(const b of buttons){
-   assert.equal(b.text,'');assert(b.name&&b.icon>=18);
+   assert.equal(b.text,'');assert(b.name&&b.icon>=(b.mic?25:22));
    assert.equal(b.radius,'50%');assert.equal(b.width,b.height);
-   assert.equal(b.width,buttons[0].width);assert(b.width>=48&&b.width<=52);
+   assert(b.width>=(b.mic?60:54));assert(Math.abs(b.center-buttons[0].center)<1);
   }
+  assert(buttons[1].mic&&buttons[1].width>buttons[0].width);
+  assert.equal(buttons[0].width,buttons[2].width);
  };
  const hold=async selector=>{
   await checkIcons();
   const {x,y,width,height}=await page.locator(selector).boundingBox();
-  assert(Math.abs(x+width/2-page.viewportSize().width/4)<1&&y+height>310,'Microphone at quarter width '+selector);
+  assert(Math.abs(x+width/2-page.viewportSize().width/4)<1,'Microphone at quarter width '+selector);
+  assert(page.viewportSize().height-y-height>=30,'Leave room below landscape controls');
   await page.mouse.move(x+width/2,y+height/2);await page.mouse.down();
  };
  const portraitMic=async()=>{
@@ -104,30 +107,51 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
   const mic=page.locator('.hold-mic'),box=await mic.boundingBox();
   const {width,height}=page.viewportSize();
   assert(Math.abs(box.x+box.width/2-width/2)<1);
-  assert(box.y+box.height<=height&&box.y+box.height>height-50);
+  const clearance=height-box.y-box.height;
+  assert(clearance>=height*.05&&clearance<=height*.25,'Lift portrait controls clear of the bottom edge');
   assert(await mic.evaluate(b=>{
    const rect=b.getBoundingClientRect();
    const center=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
    const left=document.querySelector('.sing-answer'),right=document.querySelector('[data-act=sing-next]');
-   const end=document.querySelector('.pitch-monitor,#listen-msg').getBoundingClientRect().bottom;
+   const end=document.querySelector('.pitch-monitor').getBoundingClientRect().bottom;
    return b.contains(center)&&end<=b.parentElement.getBoundingClientRect().top&&
     (!left||(left.getBoundingClientRect().right<rect.left&&right.getBoundingClientRect().left>rect.right));
   }));
  };
  assert.equal(await fn(()=>inputs.length),0);
- await hold('#listen');
+ await act('tool:tuner');
+ assert.equal(await page.locator('.mic-dock,#listen,#listen-msg,.tool-note').count(),0);
  await page.waitForFunction(()=>document.querySelector('#tune-note')?.textContent==='A4');
- await page.mouse.move(5,5);await page.mouse.up();await stopped();
- assert.equal(await page.locator('#tune-note').textContent(),'A4');
  await snap('tuner-wide');
- await resize(390,844);await portraitMic();await snap('tuner-portrait');
- await resize(844,355);
- await page.locator('#listen').focus();await page.keyboard.down('Space');
- await page.waitForFunction(()=>inputs.length===2);
- await page.keyboard.up('Space');await stopped();
- await hold('#listen');await fn(()=>window.dispatchEvent(new Event('blur')));
- await stopped();await page.mouse.up();
- await historyBack();
+ await resize(480,320);
+ assert(await fn(()=>document.documentElement.scrollHeight<=320));
+ await resize(390,844);await snap('tuner-portrait');
+ assert.equal(await fn(()=>inputs.length),1);
+ await page.locator('#play-ref').tap();
+ await page.waitForFunction(()=>document.querySelector('#tune-hint').textContent==='正在播放参考音');
+ assert.equal(await page.locator('#tune-note').textContent(),'—');
+ await fn(()=>inputs[0].osc.frequency.value=329.63);
+ await page.waitForFunction(()=>document.querySelector('#tune-note').textContent==='E4');
+ assert.equal(await fn(()=>inputs.length),1);
+ await fn(()=>{
+  Object.defineProperty(document,'hidden',{configurable:true,value:true});
+  document.dispatchEvent(new Event('visibilitychange'));
+ });
+ await stopped();
+ await fn(()=>{
+  delete document.hidden;
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.dispatchEvent(new Event('visibilitychange'));
+ });
+ await page.waitForFunction(()=>document.querySelector('#tune-note').textContent==='A4');
+ assert.equal(await fn(()=>inputs.length),2);
+ await resize(844,355);await historyBack();await stopped();
+ const compactMic=async()=>{
+  await checkIcons();
+  const box=await page.locator('.hold-mic').boundingBox();
+  assert(Math.abs(box.x+box.width/2-120)<1&&box.y+box.height<=300);
+  assert(await fn(()=>document.documentElement.scrollHeight<=320));
+ };
  const touch=await page.context().newCDPSession(page);
  for(const id of [3,13,15,23]){
   const initial=await fn(()=>inputs.length);
@@ -147,6 +171,13 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
    }
   }
   assert.equal(await fn(()=>inputs.length),initial);
+  if(id===3){
+   await page.locator('#mic-toggle').focus();await page.keyboard.down('Space');
+   await page.waitForFunction(()=>document.querySelector('#mic-toggle').ariaPressed==='true');
+   await page.keyboard.up('Space');await stopped();
+   await hold('#mic-toggle');await fn(()=>window.dispatchEvent(new Event('blur')));
+   await stopped();await page.mouse.up();
+  }
   await hold('#mic-toggle');
   await page.waitForFunction(()=>document.getElementById('live-note')?.textContent==='A4');
   assert.match(await page.locator('#live-hz').textContent(),/44[01]\.|439\./);
@@ -189,6 +220,12 @@ require('./browser.cjs')(async({page,act,fn,wait,historyBack,assert,resize,check
   await resize(390,844);await portraitMic();await snap('portrait-'+id);
   await resize(844,355);
   if(id===3){
+   await resize(480,320);await compactMic();
+   assert((await page.locator('.score [role=img]').boundingBox()).height>=60);
+   await resize(320,568);await portraitMic();
+   await touch.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:24,bottom:20}});
+   await resize(375,745);await portraitMic();
+   await touch.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:0,bottom:0}});
    await act('notation');assert(await hasTrace());
    for(const width of [320,390]){
     await resize(width,width===320?630:844);

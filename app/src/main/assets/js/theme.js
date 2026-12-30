@@ -1,5 +1,8 @@
 'use strict';
 
+// Shared with the piano. Only the packaged Android page receives a port.
+let androidPort;
+
 // Apply before the bundled audio loads. Appearance is independent of exercise settings.
 const appearance=(()=>{
  const colors={mint:'薄荷绿',blue:'晴空蓝',purple:'鸢尾紫',orange:'杏子橙'};
@@ -7,7 +10,7 @@ const appearance=(()=>{
  const key='tingjie.appearance',root=document.documentElement;
  const media=window.matchMedia('(prefers-color-scheme: dark)');
  const [system,theme,setting]=(root.dataset.android||'').split(':');
- let color='mint',mode='auto',androidNight=system?system==='dark':undefined,port;
+ let color='mint',mode='auto',androidNight=system?system==='dark':undefined;
  try{
   const saved=theme?{color:theme,mode:setting}:JSON.parse(localStorage.getItem(key));
   if(Object.keys(colors).includes(saved?.color))color=saved.color;
@@ -21,7 +24,7 @@ const appearance=(()=>{
   const surface=getComputedStyle(root).getPropertyValue('--bg').trim();
   document.querySelector('meta[name="theme-color"]').content=surface;
   document.querySelector('meta[name="color-scheme"]').content=root.dataset.mode;
-  port?.postMessage(color+':'+mode+':'+surface);
+  androidPort?.postMessage(color+':'+mode+':'+surface);
  }
  function select(choice){
   if(Object.keys(colors).includes(choice))color=choice;
@@ -46,10 +49,10 @@ const appearance=(()=>{
  }
  // The offline Android host sends its actual UI mode, even on light-only WebViews.
  window.addEventListener('message',event=>{
-  if(!['tingjie:light','tingjie:dark'].includes(event.data)||!event.ports.length||port)return;
+  if(!system||androidPort||!['tingjie:light','tingjie:dark'].includes(event.data)||!event.ports.length)return;
   androidNight=event.data==='tingjie:dark';
-  port=event.ports[0];
-  port.onmessage=e=>{androidNight=e.data==='dark';apply();};
+  androidPort=event.ports[0];
+  androidPort.onmessage=e=>{androidNight=e.data==='dark';apply();};
   apply();
  });
  if(media.addEventListener)media.addEventListener('change',apply);

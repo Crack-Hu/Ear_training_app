@@ -63,10 +63,10 @@ require('./browser.cjs')(async({page,fn,act,resize,historyBack,checkWidth,snap,a
  await fn(()=>{session.q.answer=[2,4];});
  await act('choose:1');await act('choose:1');await act('submit');
  const modes=page.locator('.review-modes button');
+ assert.deepEqual(await modes.allTextContents(),['琴键','谱面']);
  await modes.nth(1).tap();await act('notation');
  assert(await page.locator('.score').isVisible());
  assert(!(await page.locator('.review-piano').isVisible()));
- await modes.nth(2).tap();assert(await page.locator('details.tip p').isVisible());
  await modes.nth(0).tap();assert(await page.locator('.review-piano').isVisible());
  await historyBack();
  await start(2);assert.equal(await fn(()=>session.q.answer.length),6);

@@ -12,6 +12,8 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -42,8 +44,10 @@ public final class MainActivity extends Activity {
     private static final int TUNER_AUDIO = 1;
     private PermissionRequest pendingAudio;
     private WebView page;
-    private WebMessagePort appearance;
+    private WebMessagePort pagePort;
     private FrameLayout frame;
+    private boolean touching;
+    private boolean mutedKeyHold;
 
     @SuppressWarnings("deprecation")
     @SuppressLint("SetJavaScriptEnabled")
@@ -74,6 +78,21 @@ public final class MainActivity extends Activity {
             Bars.apply(getWindow(), frame);
         }
         page = new WebView(this);
+        // A chord stays down until the last finger lifts. Leave the touch
+        // stream with WebView so pointer capture, key slides and taps still work.
+        page.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    finishTouch();
+                    touching = true;
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    finishTouch();
+                    break;
+            }
+            return false;
+        });
         frame.addView(page, new FrameLayout.LayoutParams(-1, -1));
         setSurface(getPreferences(MODE_PRIVATE).getInt("surface", getColor(R.color.surface)));
 
@@ -124,15 +143,26 @@ public final class MainActivity extends Activity {
         });
         page.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
-                if (page == null || appearance != null || !allowed(url)) return;
-                // The bundled page sends only a validated palette, mode and surface colour.
+                if (page == null || pagePort != null || !allowed(url)) return;
+                // Only the bundled page receives this origin-bound channel.
                 WebMessagePort[] pair = view.createWebMessageChannel();
-                appearance = pair[0];
-                appearance.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+                pagePort = pair[0];
+                pagePort.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
                     @Override public void onMessage(WebMessagePort port, WebMessage message) {
                         String value = message.getData();
-                        if (page == null || value == null ||
-                                !value.matches("[a-z]{1,16}:(auto|light|dark):#[0-9a-fA-F]{6}")) return;
+                        if (page == null || value == null) return;
+                        if ("piano:down".equals(value)) {
+                            if (!page.hasWindowFocus()) return;
+                            // The parent supplies one keyboard tap. Suppress WebView's
+                            // delayed long-press feedback only during this gesture.
+                            if (touching && page.isHapticFeedbackEnabled()) {
+                                page.setHapticFeedbackEnabled(false);
+                                mutedKeyHold = true;
+                            }
+                            frame.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            return;
+                        }
+                        if (!value.matches("[a-z]{1,16}:(auto|light|dark):#[0-9a-fA-F]{6}")) return;
                         int split = value.lastIndexOf(':');
                         int color = Color.parseColor(value.substring(split + 1));
                         setSurface(color);
@@ -184,6 +214,14 @@ public final class MainActivity extends Activity {
         page.loadDataWithBaseURL(ORIGIN, html, "text/html", "UTF-8", ORIGIN);
     }
 
+    private void finishTouch() {
+        touching = false;
+        if (mutedKeyHold) {
+            page.setHapticFeedbackEnabled(true);
+            mutedKeyHold = false;
+        }
+    }
+
     private String systemMode() {
         int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         return night == Configuration.UI_MODE_NIGHT_YES ? "dark" : "light";
@@ -191,7 +229,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
-        if (appearance != null) appearance.postMessage(new WebMessage(systemMode()));
+        if (pagePort != null) pagePort.postMessage(new WebMessage(systemMode()));
     }
 
     @SuppressWarnings("deprecation")
@@ -238,6 +276,7 @@ public final class MainActivity extends Activity {
         if (page != null) page.onResume();
     }
     @Override protected void onPause() {
+        finishTouch();
         // The microphone permission dialog pauses the activity. Keep its pending
         // getUserMedia request alive unless the app actually leaves the screen.
         if (page != null && pendingAudio == null) page.onPause();
@@ -252,9 +291,9 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
     @Override protected void onDestroy() {
-        if (appearance != null) {
-            appearance.close();
-            appearance = null;
+        if (pagePort != null) {
+            pagePort.close();
+            pagePort = null;
         }
         if (pendingAudio != null) {
             pendingAudio.deny();
